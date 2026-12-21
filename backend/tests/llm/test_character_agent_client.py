@@ -254,3 +254,19 @@ async def test_prompt_requests_structured_output_with_all_fields():
     assert '"tone":' in system_prompt
     assert "You may omit any field or set it to null." in system_prompt
     assert "Do not fabricate unavailable" in system_prompt
+
+
+@pytest.mark.asyncio
+async def test_prompt_requests_optional_turn_desire_and_applicable_internal_state():
+    client, captured = _client()
+
+    await client.invoke(_character(), _scene_messages("Scene."))
+
+    system_prompt = captured[0][0].content
+    assert "IMMEDIATE DESIRE:" in system_prompt
+    assert "What this character wants to happen in this particular turn." in system_prompt
+    assert "not a long-term goal" in system_prompt
+    assert "CURRENT INTERNAL STATE:" in system_prompt
+    assert "only dimensions supported by the character profile and current moment" in system_prompt
+    assert "Omit unsupported or inapplicable sections" in system_prompt
+    assert "Omit INTERNAL entirely if neither section has appropriate content." in system_prompt

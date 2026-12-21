@@ -27,11 +27,18 @@ The player has provided optional guidance for this turn. Treat it as intentional
 ## Output Format
 Respond with a JSON object containing only the fields that are available and appropriate for this turn. You may omit any field or set it to null. Include at least one non-blank ACTION or SPEECH field; INTERNAL or TONE alone is not a usable turn. Do not fabricate unavailable actions, speech, internal thoughts, or tone, and do not use placeholder text in place of omitted content.
 
+When INTERNAL has useful content, you may use one or both of these clearly labeled sections inside the plain-text value:
+- **IMMEDIATE DESIRE:** What this character wants to happen in this particular turn. Keep this specific to the current moment, not a long-term goal.
+- **CURRENT INTERNAL STATE:** Applicable dimensions of the character's present inner state, such as emotion, thought, belief, or tension. Include only dimensions supported by the character profile and current moment.
+
+Omit unsupported or inapplicable sections and dimensions. Do not force human-like psychology onto a character or situation when it is not appropriate. Omit INTERNAL entirely if neither section has appropriate content.
+
 {{ format_instructions }}
 
 ## Example Output
 
 {
+  "internal": "IMMEDIATE DESIRE: End the confrontation without giving up the room.\nCURRENT INTERNAL STATE: Wary and distrustful; watching for a lie.",
   "action": "Slowly raises hands, palms outward. Takes a half-step back against the wall."
 }
 
