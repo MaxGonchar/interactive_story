@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, act, within } from '@testing-library/react'
+import { render, screen, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import MessageItem from './MessageItem'
@@ -51,6 +51,21 @@ describe('MessageItem', () => {
     const scrolledElement = scrollIntoView.mock.instances[0]
     expect(within(scrolledElement).getByRole('textbox')).toBeInTheDocument()
     expect(within(scrolledElement).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+  })
+
+  it('resizes the message editor when its content changes', async () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120)
+    const msg = makeMessage({ content: 'Hello world' })
+    render(<MessageItem message={msg} onEdit={vi.fn()} />)
+
+    await userEvent.click(screen.getByLabelText('Edit message'))
+    const textarea = screen.getByRole('textbox')
+    expect(textarea.style.height).toBe('120px')
+
+    scrollHeight.mockReturnValue(220)
+    fireEvent.change(textarea, { target: { value: 'A longer message' } })
+    expect(textarea.style.height).toBe('220px')
+    scrollHeight.mockRestore()
   })
 
   it('Save button is disabled when draft equals original content', async () => {

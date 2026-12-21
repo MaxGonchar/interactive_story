@@ -1,10 +1,13 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import StoryItem from './StoryItem'
 import { makeCharacterSceneItem } from '../tests/factories'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('StoryItem', () => {
   it('renders the narration as markdown', () => {
@@ -43,6 +46,35 @@ describe('StoryItem', () => {
     expect(onEdit).toHaveBeenCalledWith('item-1', 'Updated.')
     expect(await screen.findByText('Original.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Edit paragraph' })).not.toBeInTheDocument()
+  })
+
+  it('resizes the opening paragraph editor as its content grows and shrinks', async () => {
+    const user = userEvent.setup()
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120)
+    render(
+      <StoryItem
+        item={makeCharacterSceneItem({ narration: 'A long opening paragraph.' })}
+        isOpening
+        onEdit={vi.fn()}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Edit paragraph' }))
+    const textarea = screen.getByRole('textbox', { name: 'Edit paragraph' })
+    const editBlock = textarea.parentElement
+    editBlock.scrollIntoView = vi.fn()
+    expect(textarea.style.height).toBe('120px')
+
+    scrollHeight.mockReturnValue(220)
+    fireEvent.change(textarea, { target: { value: 'A longer paragraph.' } })
+    expect(textarea.style.height).toBe('220px')
+    expect(editBlock.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(within(editBlock).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(within(editBlock).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+
+    scrollHeight.mockReturnValue(60)
+    fireEvent.change(textarea, { target: { value: 'Short.' } })
+    expect(textarea.style.height).toBe('60px')
   })
 
   it('cancels editing without saving the draft', async () => {

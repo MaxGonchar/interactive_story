@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import useInlineEditResize from '../hooks/useInlineEditResize'
 import { inlineEditTextarea } from '../styles'
 import { DeleteIcon, EditIcon, RefreshIcon } from './icons'
 import ResponseTimeIndicator from './ResponseTimeIndicator'
@@ -12,18 +13,7 @@ function MessageItem({ message, onEdit, onDelete, onRegenerate, disabled = false
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(message.content)
   const [saving, setSaving] = useState(false)
-  const textareaRef = useRef(null)
-  const editBlockRef = useRef(null)
-
-  useEffect(() => {
-    if (editing && textareaRef.current) {
-      const el = textareaRef.current
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight}px`
-      // Scroll the whole edit block (textarea + Save/Cancel) into view, not just the textarea.
-      editBlockRef.current?.scrollIntoView?.({ block: 'nearest' })
-    }
-  }, [editing, draft])
+  const { textareaRef, editBlockRef } = useInlineEditResize(editing, draft)
 
   // Regeneration reuses the same message id, so sync draft/edit state to new content.
   useEffect(() => {
