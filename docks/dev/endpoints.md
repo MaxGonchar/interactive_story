@@ -427,7 +427,7 @@ For a player actor, `action` is required and `guidance` is not accepted. Charact
         "id": 2,
         "actor": {"type": "character", "character_id": "navigator"},
         "input": {"guidance": "Warn the captain about the harbor master."},
-        "character_action": "**INTERNAL:** ...\n**ACTION:** ...\n**SPEECH:** ...\n**TONE:** ...",
+        "character_action": "**ACTION:** The navigator raises a lantern.",
         "narration": "The navigator leans close and warns the captain.",
         "llm_data": {
             "character_model_id": "character-model",
@@ -437,9 +437,9 @@ For a player actor, `action` is required and `guidance` is not accepted. Charact
 }
 ```
 
-The character agent returns structured `internal`, `action`, `speech`, and `tone` values. The narrator receives those values rendered in the established four-field text, and `character_action` returns the same rendering; `internal` is not exposed as a separate API field. For older stored turns whose `action` contains the legacy raw text and has no structured fields, `character_action` returns that raw `action` unchanged. For player requests, `input.action` contains the submitted action and `character_action` is `null`. Turn IDs use one more than the highest existing item ID.
+The character agent may omit any of its `internal`, `action`, `speech`, and `tone` values or return them as `null`; empty and whitespace-only values are treated as absent, while other strings are preserved verbatim. The narrator receives only the supplied fields rendered in the established labeled format, including `internal` for context, and is instructed not to invent omitted content or reveal private thoughts. `character_action` returns the supplied structured fields using that same partial rendering; `internal` is not exposed as a separate API field. A turn must contain non-blank `action` or `speech`; internal-only, tone-only, or empty turns fail with `502 llm_error`. Malformed structured output and wrong field types also fail with `502 llm_error`. For older stored turns whose `action` contains legacy raw text and has no structured marker, `character_action` returns that raw `action` unchanged. For player requests, `input.action` contains the submitted action and `character_action` is `null`. Turn IDs use one more than the highest existing item ID.
 
-**Errors**: `404 not_found` if the story, scene, or character file is missing; `409 scene_finished` if the scene is finished; `422 validation_error` if the request is invalid, a character is not part of the scene, or a selected model is unavailable; `502 llm_error` if either model call fails. A failed turn persists no item and records no model usage.
+**Errors**: `404 not_found` if the story, scene, or character file is missing; `409 scene_finished` if the scene is finished; `422 validation_error` if the request is invalid, a character is not part of the scene, or a selected model is unavailable; `502 llm_error` if either model call fails or character output has no non-blank action or speech. A failed turn persists no item and records no model usage.
 
 ### POST /api/stories/{story_id}/character-play/scenes/{scene_id}/turns/{item_id}/replace
 

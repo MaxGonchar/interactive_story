@@ -282,7 +282,35 @@ def test_character_driven_input_yaml_parses_structured_character_fields():
         "internal": "The path is clear.",
         "speech": "Stay close.",
         "tone": "Wary",
+        "character_action_format": None,
     }
+
+
+def test_character_driven_input_yaml_accepts_null_action_with_structured_marker():
+    input_data = CharacterDrivenInputYaml(
+        action=None,
+        author="navigator",
+        speech="Stay close.",
+        character_action_format="structured",
+    )
+
+    assert input_data.action is None
+    assert input_data.speech == "Stay close."
+
+
+def test_character_driven_input_yaml_rejects_null_action_without_marker():
+    with pytest.raises(ValidationError):
+        CharacterDrivenInputYaml(action=None, author="navigator", speech="Stay close.")
+
+
+def test_character_driven_input_yaml_rejects_empty_marked_turn():
+    with pytest.raises(ValidationError):
+        CharacterDrivenInputYaml(
+            action=None,
+            author="navigator",
+            speech=" ",
+            character_action_format="structured",
+        )
 
 
 def test_character_driven_message_requires_llm_data():

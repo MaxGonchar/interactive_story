@@ -3,7 +3,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import PydanticOutputParser
 
-from app.exceptions import LLMError
+from app.exceptions import InvalidCharacterTurnError, LLMError
 from app.llm.logging_config import (
     configure_llm_logger,
     log_prompt_messages,
@@ -48,4 +48,8 @@ class CharacterAgentClient:
             result = self._parser.parse(response.content)
         except OutputParserException as exc:
             raise LLMError("Character agent returned invalid structured output.") from exc
+        if not result.has_public_action:
+            raise InvalidCharacterTurnError(
+                "Character agent returned a turn without action or speech."
+            )
         return parse_llm_completion(response).model_copy(update={"result": result})

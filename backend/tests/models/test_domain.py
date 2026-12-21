@@ -357,20 +357,57 @@ def test_character_driven_input_preserves_legacy_action_rendering():
     assert character_input.render_character_action() == character_input.action
 
 
-def test_character_turn_output_requires_all_four_fields():
-    output = CharacterTurnOutput(
-        internal="Thinking.",
-        action="Moves.",
-        speech="Hello.",
-        tone="Calm",
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"action": "  "}, None),
+        ({"speech": None}, None),
+        ({"internal": "  None  "}, "  None  "),
+    ],
+)
+def test_character_turn_output_normalizes_only_blank_strings(fields, expected):
+    output = CharacterTurnOutput(**fields)
+
+    field = next(iter(fields))
+    assert getattr(output, field) == expected
+
+
+def test_character_turn_output_rejects_wrong_field_types():
+    with pytest.raises(ValidationError):
+        CharacterTurnOutput(action=12)
+
+
+def test_character_turn_output_allows_omitted_fields():
+    assert CharacterTurnOutput(action="Moves.") == CharacterTurnOutput(
+        internal=None, action="Moves.", speech=None, tone=None
     )
 
-    assert output.model_dump() == {
-        "internal": "Thinking.",
-        "action": "Moves.",
-        "speech": "Hello.",
-        "tone": "Calm",
-    }
+
+def test_character_driven_input_renders_only_marked_structured_fields():
+    character_input = CharacterDrivenInput(
+        author="navigator",
+        action=None,
+        speech="Stay close.",
+        character_action_format="structured",
+    )
+
+    assert character_input.render_character_action() == "**SPEECH:** Stay close."
+    assert character_input.render_public_character_action() == "**SPEECH:** Stay close."
+
+
+def test_character_driven_input_requires_marker_for_null_action():
+    with pytest.raises(ValidationError):
+        CharacterDrivenInput(author="navigator", action=None, speech="Stay close.")
+
+
+def test_character_driven_input_rejects_empty_marked_turn():
+    with pytest.raises(ValidationError):
+        CharacterDrivenInput(
+            author="navigator",
+            action=None,
+            speech=" ",
+            character_action_format="structured",
+        )
 
 
 @pytest.mark.parametrize(

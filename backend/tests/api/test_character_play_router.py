@@ -246,6 +246,37 @@ def test_map_character_driven_item_renders_structured_action_without_exposing_in
     }
 
 
+def test_map_character_driven_item_renders_only_available_marked_fields():
+    metadata = make_scene_metadata()
+    message = CharacterDrivenMessage(
+        id=4,
+        input=CharacterDrivenInput(
+            author="c1",
+            action=None,
+            speech="Stay close.",
+            character_action_format="structured",
+        ),
+        narration="The navigator whispers.",
+        llm_data=CharacterDrivenLLMData(
+            character_model_id="character-model", narrator_model_id="narrator-model"
+        ),
+    )
+
+    item = map_character_driven_item(message, metadata)
+
+    assert item.model_dump() == {
+        "id": 4,
+        "actor": {"type": "character", "character_id": "c1"},
+        "input": {"guidance": None},
+        "character_action": "**SPEECH:** Stay close.",
+        "narration": "The navigator whispers.",
+        "llm_data": {
+            "character_model_id": "character-model",
+            "narrator_model_id": "narrator-model",
+        },
+    }
+
+
 def test_map_character_driven_opening_item_keeps_nulls():
     metadata = make_scene_metadata()
     message = CharacterDrivenMessage(

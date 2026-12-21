@@ -134,3 +134,9 @@ class InvalidModelError(DomainError):
 
 class LLMError(Exception):
     """Raised when an LLM/upstream API call fails."""
+
+
+class InvalidCharacterTurnError(LLMError):
+    """Raised when structured character output has no public action or speech."""
+
+    reason = "missing_action_and_speech"

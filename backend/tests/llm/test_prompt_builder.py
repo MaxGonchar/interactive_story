@@ -78,6 +78,18 @@ def test_character_driven_prompt_builder_loads_and_renders_template(tmp_path: Pa
     assert result == "You are Mira."
 
 
+def test_narrator_prompt_forbids_inventing_omitted_fields_or_revealing_thoughts():
+    prompt = CharacterDrivenPromptBuilder().render(
+        "narrator_system.j2",
+        story_context="(no context)",
+        general_scene_guide="",
+        writing_style="",
+    )
+
+    assert "Do not invent, infer, or add an action, dialogue, internal thought, or tone" in prompt
+    assert "Never narrate, quote, or reveal it" in prompt
+
+
 def test_character_agent_context_includes_only_owners_private_thoughts_in_order():
     messages = [
         _story_message(1, None, "Opening narration."),
@@ -128,6 +140,50 @@ def test_character_agent_context_includes_only_owners_private_thoughts_in_order(
         "INTERNAL:\nMira's legacy thought.\n\nNarration:\nMira approaches.\n\n"
         "Borin nods."
     )
+
+
+def test_character_agent_context_preserves_partial_structured_content_privately():
+    messages = [
+        CharacterDrivenMessage(
+            id=1,
+            input=CharacterDrivenInput(
+                author="char-1",
+                action=None,
+                internal="Mira's private thought.",
+                speech="Stay close.",
+                character_action_format="structured",
+            ),
+            narration="Mira whispers.",
+            llm_data={"character_model_id": "m", "narrator_model_id": "n"},
+        ),
+        CharacterDrivenMessage(
+            id=2,
+            input=CharacterDrivenInput(
+                author="char-2",
+                action="INTERNAL: this is public action text",
+                character_action_format="structured",
+            ),
+            narration="Borin steps forward.",
+            llm_data={"character_model_id": "m", "narrator_model_id": "n"},
+        ),
+    ]
+
+    owner_context = build_character_agent_context(
+        _make_character(id="char-1"), messages
+    ).current_scene_context
+    other_context = build_character_agent_context(
+        _make_character(id="char-2"), messages
+    ).current_scene_context
+
+    assert owner_context == (
+        "INTERNAL:\nMira's private thought.\n\n"
+        "**SPEECH:** Stay close.\n\nNarration:\nMira whispers.\n\n"
+        "**ACTION:** INTERNAL: this is public action text\n\n"
+        "Narration:\nBorin steps forward."
+    )
+    assert "Mira's private thought." not in other_context
+    assert "**SPEECH:** Stay close." in other_context
+    assert "**ACTION:** INTERNAL: this is public action text" in other_context
 
 
 # --- acceptance criteria ---

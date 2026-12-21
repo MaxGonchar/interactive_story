@@ -112,6 +112,11 @@ class CharacterDrivenSceneRepository:
 
         metadata = await self._scene_repo.get_metadata(story_id, scene_id)
         author = input.author
+        is_player_turn = author is None or author == metadata.user_character_id
+        if input.character_action_format == "structured" and is_player_turn:
+            raise InvalidMessageAuthorError(
+                "Structured character actions require a character participant"
+            )
         if author is None:
             if metadata.user_character_id is not None:
                 raise InvalidMessageAuthorError(
@@ -147,7 +152,7 @@ class CharacterDrivenSceneRepository:
             serialized = message.model_dump()
             if message.input is not None:
                 input_data = serialized["input"]
-                for field in ("internal", "speech", "tone"):
+                for field in ("internal", "speech", "tone", "character_action_format"):
                     if input_data[field] is None:
                         del input_data[field]
             serialized_messages.append(serialized)
