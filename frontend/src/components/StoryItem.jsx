@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import useInlineEditResize from '../hooks/useInlineEditResize'
 import { inlineEditTextarea } from '../styles'
 import { DeleteIcon, EditIcon, RefreshIcon } from './icons'
 
@@ -18,6 +19,7 @@ function StoryItem({
   const [draft, setDraft] = useState(item.narration)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const { textareaRef, editBlockRef } = useInlineEditResize(editing, draft)
 
   async function handleSave() {
     setSaving(true)
@@ -45,8 +47,9 @@ function StoryItem({
   return (
     <article className="story-item">
       {editing ? (
-        <div className="story-item__edit">
+        <div ref={editBlockRef} className="story-item__edit">
           <textarea
+            ref={textareaRef}
             aria-label="Edit paragraph"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
