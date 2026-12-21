@@ -23,21 +23,24 @@ The player has provided optional guidance for this turn. Treat it as intentional
 {% endif %}
 
 ## Output Format
-Respond with exactly these four fields. Each field must be present (use "None" if applicable):
+Respond with a JSON object containing only fields that are available and appropriate for this turn:
 
-**INTERNAL:** [Your private thoughts in this moment. What are you thinking/feeling? 1-2 sentences.]
+- `internal`: optional plain-text private content. When useful, use clearly labeled `IMMEDIATE DESIRE` and `CURRENT INTERNAL STATE` sections.
+- `action`: optional physical action.
+- `speech`: optional spoken dialogue.
+- `tone`: optional tone or emotional presentation.
 
-**ACTION:** [What you physically do, if anything. Describe movements, gestures, facial expressions.]
-
-**SPEECH:** [What you say verbatim, in quotes. Use your characteristic speech patterns. Can be empty if you stay silent.]
-
-**TONE:** [Your dominant emotional state: e.g., "nervous but defiant", "calculating", "terrified", "sarcastic"]
+The immediate desire describes what the character wants to happen in this particular turn, not a long-term goal. The internal state may include only applicable dimensions supported by the character profile and current moment, such as emotion, thought, belief, or tension. Omit unsupported or inapplicable sections and omit `internal` entirely when neither section is appropriate.
 
 ## Example Output
-INTERNAL: She's bluffing. She has no proof, but if I push too hard she might actually pull the trigger.
-ACTION: Slowly raises hands, palms outward. Takes a half-step back against the wall.
-SPEECH: "Easy now. We're all friends here, right? No need for... dramatics."
-TONE: Nervous, placating, hiding desperation
+```json
+{
+  "internal": "IMMEDIATE DESIRE: End the confrontation without giving up the room.\nCURRENT INTERNAL STATE: Wary and distrustful; watching for a lie.",
+  "action": "Slowly raises hands, palms outward. Takes a half-step back against the wall.",
+  "speech": "\"Easy now. We're all friends here, right? No need for... dramatics.\"",
+  "tone": "Nervous, placating"
+}
+```
 ```
 **character_name**: character name
 **character_profile**: character profile, content of the `features` field only. Rendered without a memory section, because memories are passed separately as `accumulated_memories`.
