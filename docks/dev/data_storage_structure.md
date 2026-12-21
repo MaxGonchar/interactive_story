@@ -168,9 +168,19 @@ messages:
     llm_data:
       character_model_id: "character-model"
       narrator_model_id: "narrator-model"
+  - id: 4
+    input:
+      action: null
+      author: "navigator"
+      speech: "Stay close."
+      character_action_format: structured
+    narration: "The navigator whispers, \"Stay close.\""
+    llm_data:
+      character_model_id: "character-model"
+      narrator_model_id: "narrator-model"
 ```
 
-An entry has an integer `id`, nullable `input`, a `narration` string, and required `llm_data`. The opening entry has no input and stores both model IDs selected at scene creation. Player inputs require their submitted `action` and do not have `character_action_format`. Newly generated character inputs use `character_action_format: structured`; `action` may be null for speech-only turns, and absent `internal`, `speech`, and `tone` values are omitted from YAML. A character turn must have at least one non-blank `action` or `speech`; internal or tone alone is not valid. The acting character ID and optional guidance are stored as before. Earlier unmarked character turns remain valid: their `action` may contain legacy raw four-field text and omit `internal`, `speech`, and `tone`, or may use the older structured fields. The marker distinguishes newly generated structured turns from legacy raw actions. The narrator's paragraph and generated character action remain separate. The API renders marked structured fields using only the supplied values and returns an unmarked legacy raw `action` unchanged.
+An entry has an integer `id`, nullable `input`, a `narration` string, and required `llm_data`. The opening entry has no input and stores both model IDs selected at scene creation. Player inputs require their submitted `action` and do not have `character_action_format`. Newly generated character inputs use `character_action_format: structured`; `action` may be null for speech-only turns, and absent `internal`, `speech`, and `tone` values are omitted from YAML. A character turn must have at least one non-blank `action` or `speech`; internal or tone alone is not valid. The acting character ID and optional guidance are stored as before. Earlier unmarked character turns remain valid: their `action` may contain legacy raw four-field text and omit `internal`, `speech`, and `tone`, or may use the older structured fields. The marker distinguishes newly generated structured turns from legacy raw actions. No migration is required for existing unmarked turns. The narrator's paragraph and generated character action remain separate. The API renders marked structured fields using only the supplied values and returns an unmarked legacy raw `action` unchanged.
 
 A player turn invokes the narrator; a character turn invokes the character agent and then the narrator. The repository writes a single complete item only after all required model calls succeed. Editing changes only `narration`; replacing the latest turn keeps its ID; deleting removes only the last item and never the opening item. Remaining IDs are not renumbered, and a later item uses one more than the maximum ID that remains, so a deleted highest ID can be reused.
 
