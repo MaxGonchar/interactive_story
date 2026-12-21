@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from app.exceptions import (
     CharacterNotInSceneError,
+    InvalidCharacterTurnError,
     ItemNotReplaceableError,
     LLMError,
     NotFoundError,
@@ -269,6 +270,23 @@ class CharacterDrivenSceneTurnService:
                 player_guidance=request.guidance,
                 player_character_id=metadata.user_character_id,
             )
+            character_turn = CharacterTurnOutput.model_validate(
+                character_completion.result
+            )
+            if not character_turn.has_public_action:
+                raise InvalidCharacterTurnError(
+                    "Character agent returned a turn without action or speech."
+                )
+        except InvalidCharacterTurnError as exc:
+            logger.error(
+                "Invalid character turn story_id=%s scene_id=%s character_id=%s "
+                "stage=character_action reason=%s",
+                metadata.story_id,
+                metadata.id,
+                character.id,
+                exc.reason,
+            )
+            raise
         except LLMError:
             logger.error(
                 "Turn generation failed story_id=%s scene_id=%s stage=character_action",
@@ -277,7 +295,6 @@ class CharacterDrivenSceneTurnService:
             )
             raise
 
-        character_turn = CharacterTurnOutput.model_validate(character_completion.result)
         character_input = CharacterDrivenInput(
             author=character.id,
             action=character_turn.action,
@@ -285,6 +302,7 @@ class CharacterDrivenSceneTurnService:
             internal=character_turn.internal,
             speech=character_turn.speech,
             tone=character_turn.tone,
+            character_action_format="structured",
         )
         narrator = self._narrator_client_factory(narrator_model.provider_model_id)
         try:

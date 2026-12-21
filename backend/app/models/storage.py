@@ -134,12 +134,24 @@ class MessagesYaml(BaseModel):
 
 
 class CharacterDrivenInputYaml(BaseModel):
-    action: str
+    action: str | None
     author: str | None
     guidance: str | None = None
     internal: str | None = None
     speech: str | None = None
     tone: str | None = None
+    character_action_format: Literal["structured"] | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self) -> "CharacterDrivenInputYaml":
+        if self.action is None and self.character_action_format != "structured":
+            raise ValueError("action may be null only for structured character turns")
+        if self.character_action_format == "structured" and not any(
+            value is not None and value.strip()
+            for value in (self.action, self.speech)
+        ):
+            raise ValueError("structured character turns require action or speech")
+        return self
 
 
 class CharacterDrivenLLMDataYaml(BaseModel):

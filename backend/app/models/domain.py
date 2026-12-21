@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # TODO: move to Enums with methods for subset returning
 StoryType = Literal["scene", "choice_driven", "character_driven"]
@@ -157,15 +157,37 @@ class Message(BaseModel):
 
 class CharacterDrivenInput(BaseModel):
     author: str | None
-    action: str
+    action: str | None
     guidance: str | None = None
     internal: str | None = None
     speech: str | None = None
     tone: str | None = None
+    character_action_format: Literal["structured"] | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self) -> "CharacterDrivenInput":
+        if self.action is None and self.character_action_format != "structured":
+            raise ValueError("action may be null only for structured character turns")
+        if self.character_action_format == "structured" and not any(
+            value is not None and value.strip()
+            for value in (self.action, self.speech)
+        ):
+            raise ValueError("structured character turns require action or speech")
+        return self
 
     def render_character_action(self) -> str:
+        if self.character_action_format == "structured":
+            fields = (
+                ("INTERNAL", self.internal),
+                ("ACTION", self.action),
+                ("SPEECH", self.speech),
+                ("TONE", self.tone),
+            )
+            return "\n".join(
+                f"**{name}:** {value}" for name, value in fields if value is not None
+            )
         if self.internal is None or self.speech is None or self.tone is None:
-            return self.action
+            return self.action or ""
         return (
             f"**INTERNAL:** {self.internal}\n"
             f"**ACTION:** {self.action}\n"
@@ -173,12 +195,36 @@ class CharacterDrivenInput(BaseModel):
             f"**TONE:** {self.tone}"
         )
 
+    def render_public_character_action(self) -> str:
+        fields = (
+            ("ACTION", self.action),
+            ("SPEECH", self.speech),
+            ("TONE", self.tone),
+        )
+        return "\n".join(
+            f"**{name}:** {value}" for name, value in fields if value is not None
+        )
+
 
 class CharacterTurnOutput(BaseModel):
-    internal: str
-    action: str
-    speech: str
-    tone: str
+    internal: str | None = None
+    action: str | None = None
+    speech: str | None = None
+    tone: str | None = None
+
+    @field_validator("internal", "action", "speech", "tone", mode="before")
+    @classmethod
+    def normalize_blank_fields(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @property
+    def has_public_action(self) -> bool:
+        return any(
+            value is not None and value.strip()
+            for value in (self.action, self.speech)
+        )
 
 
 class CharacterDrivenLLMData(BaseModel):

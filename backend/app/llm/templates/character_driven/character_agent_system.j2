@@ -25,15 +25,17 @@ The player has provided optional guidance for this turn. Treat it as intentional
 
 {% endif %}
 ## Output Format
-Respond with a JSON object containing exactly these four string fields:
+Respond with a JSON object containing only the fields that are available and appropriate for this turn. You may omit any field or set it to null. Include at least one non-blank ACTION or SPEECH field; INTERNAL or TONE alone is not a usable turn. Do not fabricate unavailable actions, speech, internal thoughts, or tone, and do not use placeholder text in place of omitted content.
 
 {{ format_instructions }}
 
 ## Example Output
 
 {
-  "internal": "She's bluffing. She has no proof, but if I push too hard she might actually pull the trigger.",
-  "action": "Slowly raises hands, palms outward. Takes a half-step back against the wall.",
+  "action": "Slowly raises hands, palms outward. Takes a half-step back against the wall."
+}
+
+{
   "speech": "\"Easy now. We're all friends here, right? No need for... dramatics.\"",
-  "tone": "Nervous, placating, hiding desperation"
+  "tone": "Nervous, placating"
 }

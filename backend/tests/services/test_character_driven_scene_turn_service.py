@@ -6,6 +6,7 @@ import pytest
 
 from app.exceptions import (
     CharacterNotInSceneError,
+    InvalidCharacterTurnError,
     InvalidModelError,
     ItemNotReplaceableError,
     LLMError,
@@ -308,6 +309,7 @@ async def test_submit_character_turn_persists_action_and_records_both_usages():
             internal="The path is clear.",
             speech="Stay close.",
             tone="Wary",
+            character_action_format="structured",
         ),
         narration="The hero steps forward.",
         llm_data=CharacterDrivenLLMData(
@@ -344,6 +346,7 @@ async def test_submit_character_turn_persists_action_and_records_both_usages():
             internal="The path is clear.",
             speech="Stay close.",
             tone="Wary",
+            character_action_format="structured",
         ),
         "The hero steps forward.",
         CharacterDrivenLLMData(
@@ -365,6 +368,74 @@ async def test_submit_character_turn_persists_action_and_records_both_usages():
         ("character_action", "model-a", SCENE_ID, message.id, "villain"),
         ("narration", "model-b", SCENE_ID, message.id, None),
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("turn", "expected_rendering"),
+    [
+        (CharacterTurnOutput(action="Raises a lantern."), "**ACTION:** Raises a lantern."),
+        (CharacterTurnOutput(speech="Stay close."), "**SPEECH:** Stay close."),
+    ],
+)
+async def test_submit_partial_character_turn_passes_available_fields_to_narrator(
+    turn, expected_rendering
+):
+    (
+        service,
+        cd_repo,
+        usage_repo,
+        narrator,
+        _,
+        character_agent,
+        _,
+        _,
+    ) = make_service()
+    character_agent.invoke.return_value = make_completion(
+        content='{"partial":"response"}', result=turn
+    )
+
+    _, message = await service.submit_turn(
+        STORY_ID, SCENE_ID, make_character_request()
+    )
+
+    assert message.input == CharacterDrivenInput(
+        author="villain",
+        action=turn.action,
+        guidance="",
+        internal=turn.internal,
+        speech=turn.speech,
+        tone=turn.tone,
+        character_action_format="structured",
+    )
+    assert narrator.invoke.await_args.kwargs["current_turn"] == expected_rendering
+    cd_repo.append_message.assert_awaited_once()
+    assert [call.args[1].operation for call in usage_repo.append.await_args_list] == [
+        "character_action",
+        "narration",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_submit_internal_only_character_turn_logs_context_and_saves_nothing(caplog):
+    service, cd_repo, usage_repo, narrator, _, character_agent, _, _ = make_service()
+    private_text = "A thought that must not appear in logs."
+    character_agent.invoke.return_value = make_completion(
+        result=CharacterTurnOutput(internal=private_text, tone="Wary")
+    )
+
+    with caplog.at_level("ERROR"), pytest.raises(InvalidCharacterTurnError):
+        await service.submit_turn(STORY_ID, SCENE_ID, make_character_request())
+
+    assert "story_id=story-abc" in caplog.text
+    assert "scene_id=1" in caplog.text
+    assert "character_id=villain" in caplog.text
+    assert "stage=character_action" in caplog.text
+    assert "reason=missing_action_and_speech" in caplog.text
+    assert private_text not in caplog.text
+    narrator.invoke.assert_not_awaited()
+    cd_repo.append_message.assert_not_awaited()
+    usage_repo.append.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -563,6 +634,41 @@ async def test_replace_character_turn_excludes_item_and_records_both_usages():
 
 
 @pytest.mark.asyncio
+async def test_replace_partial_character_turn_saves_only_available_fields():
+    service, cd_repo, usage_repo, narrator, _, character_agent, _, _ = (
+        make_replace_service()
+    )
+    character_agent.invoke.return_value = make_completion(
+        result=CharacterTurnOutput(speech="Stay close.")
+    )
+
+    _, message = await service.replace_turn(
+        STORY_ID, SCENE_ID, 2, make_character_request()
+    )
+
+    assert message.input == CharacterDrivenInput(
+        author="villain",
+        action=None,
+        guidance="",
+        speech="Stay close.",
+        character_action_format="structured",
+    )
+    assert narrator.invoke.await_args.kwargs["current_turn"] == "**SPEECH:** Stay close."
+    cd_repo.replace_message.assert_awaited_once_with(
+        STORY_ID,
+        SCENE_ID,
+        2,
+        message.input,
+        message.narration,
+        message.llm_data,
+    )
+    assert [call.args[1].operation for call in usage_repo.append.await_args_list] == [
+        "character_action",
+        "narration",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_replace_turn_llm_failure_leaves_item_untouched():
     service, cd_repo, usage_repo, _, _, _, _, _ = make_replace_service(
         narrator_error=LLMError("boom")
@@ -572,6 +678,27 @@ async def test_replace_turn_llm_failure_leaves_item_untouched():
         await service.replace_turn(STORY_ID, SCENE_ID, 2, make_request())
 
     cd_repo.replace_message.assert_not_awaited()
+    usage_repo.append.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_replace_invalid_character_turn_leaves_existing_item_and_usage_untouched():
+    service, cd_repo, usage_repo, narrator, _, character_agent, _, _ = (
+        make_replace_service()
+    )
+    existing_messages = cd_repo.get_messages.return_value
+    character_agent.invoke.return_value = make_completion(
+        result=CharacterTurnOutput(internal="Private thought only.")
+    )
+
+    with pytest.raises(InvalidCharacterTurnError):
+        await service.replace_turn(
+            STORY_ID, SCENE_ID, 2, make_character_request()
+        )
+
+    cd_repo.replace_message.assert_not_awaited()
+    assert cd_repo.get_messages.return_value == existing_messages
+    narrator.invoke.assert_not_awaited()
     usage_repo.append.assert_not_awaited()
 
 

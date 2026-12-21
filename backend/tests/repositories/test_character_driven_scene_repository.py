@@ -274,6 +274,49 @@ async def test_append_message_persists_structured_character_fields(data_root):
 
 
 @pytest.mark.asyncio
+async def test_append_message_persists_and_reloads_partial_structured_turn(data_root):
+    repo = await _create()
+    character_input = CharacterDrivenInput(
+        author="navigator",
+        action=None,
+        speech="Stay close.",
+        character_action_format="structured",
+    )
+
+    saved = await repo.append_message(
+        STORY_ID, SCENE_ID, character_input, "The navigator whispers.", _llm_data("character")
+    )
+    stored_input = _read_yaml(_scene_dir(data_root) / "messages.yaml")["messages"][1][
+        "input"
+    ]
+
+    assert stored_input == {
+        "action": None,
+        "author": "navigator",
+        "guidance": None,
+        "speech": "Stay close.",
+        "character_action_format": "structured",
+    }
+    assert await repo.get_messages(STORY_ID, SCENE_ID) == [_opening(), saved]
+    assert saved.input == character_input
+
+
+@pytest.mark.asyncio
+async def test_append_message_rejects_structured_marker_for_player_input(data_root):
+    repo = await _create()
+    player_input = CharacterDrivenInput(
+        author="captain",
+        action="I look around.",
+        character_action_format="structured",
+    )
+
+    with pytest.raises(InvalidMessageAuthorError):
+        await repo.append_message(STORY_ID, SCENE_ID, player_input, "Turn.", _llm_data())
+
+    assert await repo.get_messages(STORY_ID, SCENE_ID) == [_opening()]
+
+
+@pytest.mark.asyncio
 async def test_append_message_null_author_valid_without_user_character(data_root):
     repo = await _create(user_character_id=None)
 

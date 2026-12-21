@@ -21,6 +21,7 @@ See [`docks/project/choice_driven_story_play.md`](../project/choice_driven_story
 - Character-driven story definitions and character cards are prepared as YAML files outside the application.
 - The user creates a scene by selecting an optional player character, participating characters, context, narrative direction, writing style, opening narration, and character/narrator models. Only one unfinished scene may exist per story.
 - Each scene is a timeline of narrator paragraphs. The player can submit an action or trigger one of the scene's participating characters with optional guidance. A player turn calls the narrator; a character turn calls the character agent and then the narrator.
+- A character agent may omit or return null for any of its internal, action, speech, or tone fields. A character turn is usable only when action or speech contains non-blank text; internal or tone alone is insufficient. Empty and whitespace-only values are treated as absent.
 - The user can replace the latest turn, edit any paragraph's narration, and delete only the latest turn. The opening paragraph can be edited but cannot be replaced or deleted.
 - The user can generate unsaved summary and character-memory drafts, edit them in the client, and finish the scene by submitting the reviewed summary and one memory-update list per participant. Finishing appends new, non-duplicate memory entries and marks the scene finished.
 - Finished scenes remain readable but do not accept turns, edits, deletes, or drafts. A later scene can use the accumulated character memories.
@@ -39,6 +40,7 @@ See [`docks/project/choice_driven_story_play.md`](../project/choice_driven_story
 - If a scene-play language-model call fails, the attempted user message and assistant response are not added to scene history.
 - Finishing a scene records its summary and prevents further scene play or message changes.
 - In character-driven play, player and character turns are saved as one complete item only after all required language-model calls succeed. Failed calls do not append or replace an item.
+- Character turns without a non-blank action or speech, and malformed character-agent output, fail with the existing LLM error behavior; they do not save an item or record model usage. A failed replacement leaves the original item unchanged.
 - Replacing a character-driven turn changes the latest item in place only after generation succeeds. Editing changes only the narrator paragraph; deleting removes only the latest item, and never the opening item.
 - Character-driven summary and memory drafts are not saved by draft requests. Finishing requires a non-empty summary and memory updates for exactly the participating characters; duplicate memory entries are not appended.
 - Returning to an earlier choice-driven step removes steps that follow it.

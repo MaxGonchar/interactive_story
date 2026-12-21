@@ -133,6 +133,47 @@ def test_transcript_includes_only_memory_owners_internal_thoughts():
     assert "Borin raises a lantern." in result
 
 
+def test_transcript_renders_partial_structured_fields_without_leaking_thoughts():
+    messages = [
+        _message(
+            1,
+            "c1",
+            None,
+            "Mira whispers.",
+        ).model_copy(
+            update={
+                "input": CharacterDrivenInput(
+                    author="c1",
+                    action=None,
+                    internal="Mira's private thought.",
+                    speech="Stay close.",
+                    character_action_format="structured",
+                )
+            }
+        ),
+        _message(2, "c2", "Raises a lantern.", "Borin acts.").model_copy(
+            update={
+                "input": CharacterDrivenInput(
+                    author="c2",
+                    action="Raises a lantern.",
+                    internal="Borin's private thought.",
+                    character_action_format="structured",
+                )
+            }
+        ),
+    ]
+
+    own_transcript = build_scene_transcript(messages, _NAMES, "c1")
+    other_transcript = build_scene_transcript(messages, _NAMES, "c2")
+
+    assert "**SPEECH:** Stay close." in own_transcript
+    assert "Mira's private thought." in own_transcript
+    assert "Borin's private thought." not in own_transcript
+    assert "Mira's private thought." not in other_transcript
+    assert "Borin's private thought." in other_transcript
+    assert "**ACTION:** Raises a lantern." in other_transcript
+
+
 # --- invoke ---
 
 @pytest.mark.asyncio

@@ -92,16 +92,22 @@ def _message_internal(
         return None
     if message_input.internal is not None:
         return message_input.internal
-    legacy_parts = _legacy_character_action_parts(message_input.action)
+    if message_input.character_action_format == "structured":
+        return None
+    legacy_parts = _legacy_character_action_parts(message_input.action or "")
     return legacy_parts[0] if legacy_parts is not None else None
 
 
 def _message_public_action(message: CharacterDrivenMessage) -> str:
     message_input = message.input
-    if message_input is None or message_input.internal is not None:
-        return message_input.action if message_input is not None else ""
-    legacy_parts = _legacy_character_action_parts(message_input.action)
-    return legacy_parts[1] if legacy_parts is not None else message_input.action
+    if message_input is None:
+        return ""
+    if message_input.character_action_format == "structured":
+        return message_input.render_public_character_action()
+    if message_input.internal is not None:
+        return message_input.action or ""
+    legacy_parts = _legacy_character_action_parts(message_input.action or "")
+    return legacy_parts[1] if legacy_parts is not None else message_input.action or ""
 
 
 def _build_character_scene_context(
@@ -112,6 +118,19 @@ def _build_character_scene_context(
     entries: list[str] = []
     for message in messages:
         internal = _message_internal(message, owner_character_id, player_character_id)
+        if (
+            message.input is not None
+            and message.input.character_action_format == "structured"
+        ):
+            parts: list[str] = []
+            if internal is not None:
+                parts.append(f"INTERNAL:\n{internal}")
+            public_action = _message_public_action(message)
+            if public_action:
+                parts.append(public_action)
+            parts.append(f"Narration:\n{message.narration}")
+            entries.append("\n\n".join(parts))
+            continue
         if internal is None:
             entries.append(message.narration)
         else:

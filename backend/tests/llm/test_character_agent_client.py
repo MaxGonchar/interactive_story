@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.exceptions import LLMError
+from app.exceptions import InvalidCharacterTurnError, LLMError
 from app.llm.character_agent_client import CharacterAgentClient
 from app.models.domain import (
     CharacterCard,
@@ -168,6 +168,38 @@ async def test_structured_response_is_parsed():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (
+            '{"action":"Moves carefully."}',
+            CharacterTurnOutput(action="Moves carefully."),
+        ),
+        (
+            '{"action":null,"speech":"Stay close.","internal":null}',
+            CharacterTurnOutput(speech="Stay close."),
+        ),
+        (
+            '{"internal":"  ","action":" ","speech":"Stay close.","tone":""}',
+            CharacterTurnOutput(speech="Stay close."),
+        ),
+        (
+            '{"action":"  None  ","speech":"N/A"}',
+            CharacterTurnOutput(action="  None  ", speech="N/A"),
+        ),
+    ],
+)
+async def test_partial_response_fields_are_normalized_without_changing_content(
+    content, expected
+):
+    client, _ = _client(content)
+
+    completion = await client.invoke(_character(), _scene_messages("Scene."))
+
+    assert completion.result == expected
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("content", ["", "  \n "])
 async def test_empty_response_raises_llm_error(content):
     client, _ = _client(content)
@@ -181,7 +213,7 @@ async def test_empty_response_raises_llm_error(content):
     "content",
     [
         "INTERNAL: hmm\nACTION: nods\nSPEECH: Hi.\nTONE: calm",
-        '{"internal":"hmm","action":"nods"}',
+        '{"action":12}',
     ],
 )
 async def test_invalid_structured_response_raises_llm_error(content):
@@ -189,6 +221,24 @@ async def test_invalid_structured_response_raises_llm_error(content):
 
     with pytest.raises(LLMError, match="invalid structured output"):
         await client.invoke(_character(), _scene_messages("Scene."))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"internal":"Only a thought."}',
+        '{"tone":"Wary"}',
+        '{"action":"  ","speech":null}',
+    ],
+)
+async def test_turn_without_action_or_speech_raises_invalid_character_turn(content):
+    client, _ = _client(content)
+
+    with pytest.raises(InvalidCharacterTurnError) as error:
+        await client.invoke(_character(), _scene_messages("Scene."))
+
+    assert error.value.reason == "missing_action_and_speech"
 
 
 @pytest.mark.asyncio
@@ -202,3 +252,5 @@ async def test_prompt_requests_structured_output_with_all_fields():
     assert '"action":' in system_prompt
     assert '"speech":' in system_prompt
     assert '"tone":' in system_prompt
+    assert "You may omit any field or set it to null." in system_prompt
+    assert "Do not fabricate unavailable" in system_prompt
