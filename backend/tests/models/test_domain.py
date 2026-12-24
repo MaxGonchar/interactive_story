@@ -98,15 +98,17 @@ def test_story_meta_active_scene_id_none():
 
 
 def test_character_card_defaults():
-    card = CharacterCard(id="bun", name="Bun")
+    card = CharacterCard(id="bun", name="Bun", type="character")
     assert card.features == {}
     assert card.memory == []
+    assert card.type == "character"
 
 
 def test_character_card_with_features_and_memory():
     card = CharacterCard(
         id="mila",
         name="Mila",
+        type="character",
         features={
             "appearance": "Tall and wiry.",
             "traits": ["Cynical", "Resourceful"],
@@ -117,6 +119,21 @@ def test_character_card_with_features_and_memory():
     assert card.memory == ["Day one. Reflection: Felt overwhelmed."]
 
 
+def test_character_card_requires_type():
+    with pytest.raises(ValidationError):
+        CharacterCard(id="bun", name="Bun")
+
+
+def test_world_character_card_requires_non_blank_description():
+    with pytest.raises(ValidationError, match="non-blank features.description"):
+        CharacterCard(
+            id="world",
+            name="World",
+            type="world",
+            features={"description": " "},
+        )
+
+
 # ---------------------------------------------------------------------------
 # CharacterCard.to_prompt_text()
 # ---------------------------------------------------------------------------
@@ -124,7 +141,7 @@ def test_character_card_with_features_and_memory():
 
 def test_to_prompt_text_string_feature_renders_as_plain_text():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         features={"appearance": "Tall and pale."},
     )
     result = card.to_prompt_text()
@@ -134,7 +151,7 @@ def test_to_prompt_text_string_feature_renders_as_plain_text():
 
 def test_to_prompt_text_list_feature_renders_as_bullet_points():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         features={"traits": ["Brave", "Curious"]},
     )
     result = card.to_prompt_text()
@@ -145,7 +162,7 @@ def test_to_prompt_text_list_feature_renders_as_bullet_points():
 
 def test_to_prompt_text_feature_key_is_title_cased():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         features={"speech_patterns": ["Short sentences."]},
     )
     result = card.to_prompt_text()
@@ -154,7 +171,7 @@ def test_to_prompt_text_feature_key_is_title_cased():
 
 def test_to_prompt_text_memory_section_present_when_non_empty():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         memory=["Encountered a stranger."],
     )
     result = card.to_prompt_text()
@@ -163,20 +180,20 @@ def test_to_prompt_text_memory_section_present_when_non_empty():
 
 
 def test_to_prompt_text_memory_section_omitted_when_empty():
-    card = CharacterCard(id="c", name="Ghost", memory=[])
+    card = CharacterCard(id="c", name="Ghost", type="character", memory=[])
     result = card.to_prompt_text()
     assert "### Memory" not in result
 
 
 def test_to_prompt_text_empty_features_produces_only_name_header():
-    card = CharacterCard(id="c", name="Ghost")
+    card = CharacterCard(id="c", name="Ghost", type="character")
     result = card.to_prompt_text()
     assert result == "## Ghost"
 
 
 def test_to_profile_text_renders_features_without_name_or_memory():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         features={"appearance": "Tall and pale.", "traits": ["Brave"]},
         memory=["Encountered a stranger."],
     )
@@ -188,7 +205,7 @@ def test_to_profile_text_renders_features_without_name_or_memory():
 
 def test_to_prompt_text_full_output_unchanged():
     card = CharacterCard(
-        id="c", name="Ghost",
+        id="c", name="Ghost", type="character",
         features={"appearance": "Tall and pale."},
         memory=["Encountered a stranger."],
     )

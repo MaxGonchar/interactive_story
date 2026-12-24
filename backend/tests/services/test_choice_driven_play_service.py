@@ -26,8 +26,10 @@ _META = ChoiceDrivenStoryMeta(
     character_ids=["c1", "c2"],
 )
 
-_USER_CHARACTER = CharacterCard(id="c1", name="Hero")
-_SUPPORTING_CHARACTERS = [CharacterCard(id="c2", name="Guide")]
+_USER_CHARACTER = CharacterCard(id="c1", name="Hero", type="character")
+_SUPPORTING_CHARACTERS = [
+    CharacterCard(id="c2", name="Guide", type="character")
+]
 
 
 def make_steps(n: int = 3) -> list[Step]:

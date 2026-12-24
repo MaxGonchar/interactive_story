@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.models.domain import LLMUsageOperation, StoryType
+from app.models.domain import CharacterType, LLMUsageOperation, StoryType
 
 
 # ---------------------------------------------------------------------------
@@ -113,8 +113,19 @@ class SceneMetadataYaml(BaseModel):
 
 class CharacterYaml(BaseModel):
     name: str
+    type: CharacterType
     features: dict[str, str | list[str]] = {}
     memory: list[str] = []
+
+    @model_validator(mode="after")
+    def validate_world_description(self) -> "CharacterYaml":
+        if self.type == "world":
+            description = self.features.get("description")
+            if not isinstance(description, str) or not description.strip():
+                raise ValueError(
+                    "World character cards require a non-blank features.description"
+                )
+        return self
 
 
 # ---------------------------------------------------------------------------

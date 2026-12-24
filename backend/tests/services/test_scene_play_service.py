@@ -30,7 +30,9 @@ def make_service(
 
     character_repo = AsyncMock()
     character_repo.get_characters.return_value = []
-    character_repo.get_character.return_value = CharacterCard(id="user-char", name="Hero")
+    character_repo.get_character.return_value = CharacterCard(
+        id="user-char", name="Hero", type="character"
+    )
 
     llm_client = AsyncMock()
     if llm_side_effect is not None:

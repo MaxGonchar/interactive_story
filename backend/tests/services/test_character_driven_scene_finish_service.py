@@ -44,6 +44,7 @@ def make_service(metadata=None):
         CharacterCard(
             id=character_id,
             name=character_id.title(),
+            type="character",
             memory=[f"{character_id} memory"],
         )
         for character_id in PARTICIPANT_IDS
@@ -66,6 +67,7 @@ def seed_finish_files(tmp_path, monkeypatch):
             yaml_storage.dump_yaml(
                 {
                     "name": character_id.title(),
+                    "type": "character",
                     "features": {"traits": ["observant"]},
                     "memory": [f"{character_id} memory"],
                     "handwritten_note": "preserve this",
@@ -226,18 +228,21 @@ async def test_retry_after_interrupted_partial_finish_does_not_duplicate_memory(
     metadata = await yaml_storage.read_yaml(paths["meta"])
     assert captain == {
         "name": "Captain",
+        "type": "character",
         "features": {"traits": ["observant"]},
         "memory": ["captain memory", MEMORY_UPDATES["captain"][0]],
         "handwritten_note": "preserve this",
     }
     assert navigator == {
         "name": "Navigator",
+        "type": "character",
         "features": {"traits": ["observant"]},
         "memory": ["navigator memory"],
         "handwritten_note": "preserve this",
     }
     assert hero == {
         "name": "Hero",
+        "type": "character",
         "features": {"traits": ["observant"]},
         "memory": ["hero memory", MEMORY_UPDATES["hero"][0]],
         "handwritten_note": "preserve this",

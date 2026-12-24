@@ -8,8 +8,8 @@ import pytest
 from app.llm.story_engine_client import StoryEngineClient
 from app.models.domain import CharacterCard
 
-DEFAULT_USER_CHARACTER = CharacterCard(id="c-1", name="Aria")
-DEFAULT_SUPPORTING_CHARACTER = CharacterCard(id="c-2", name="Bram")
+DEFAULT_USER_CHARACTER = CharacterCard(id="c-1", name="Aria", type="character")
+DEFAULT_SUPPORTING_CHARACTER = CharacterCard(id="c-2", name="Bram", type="character")
 
 
 def _make_client() -> StoryEngineClient:

@@ -21,9 +21,9 @@ STORY_ID = "story-abc"
 SCENE_ID = 1
 
 CARDS = {
-    "captain": CharacterCard(id="captain", name="Captain"),
-    "navigator": CharacterCard(id="navigator", name="Navigator"),
-    "hero": CharacterCard(id="hero", name="Hero"),
+    "captain": CharacterCard(id="captain", name="Captain", type="character"),
+    "navigator": CharacterCard(id="navigator", name="Navigator", type="character"),
+    "hero": CharacterCard(id="hero", name="Hero", type="character"),
 }
 
 

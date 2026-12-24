@@ -184,9 +184,9 @@ def make_query_service(
 
 
 _DEFAULT_CHARACTERS = [
-    CharacterCard(id="mila", name="Mila", features={}, memory=[]),
-    CharacterCard(id="bun", name="Bun", features={}, memory=[]),
-    CharacterCard(id="max", name="Max", features={}, memory=[]),
+    CharacterCard(id="mila", name="Mila", type="character", features={}, memory=[]),
+    CharacterCard(id="bun", name="Bun", type="character", features={}, memory=[]),
+    CharacterCard(id="max", name="Max", type="character", features={}, memory=[]),
 ]
 
 

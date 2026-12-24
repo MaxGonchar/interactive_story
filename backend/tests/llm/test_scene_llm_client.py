@@ -11,7 +11,9 @@ from app.models.domain import CharacterCard, SceneDescription, Message
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 
-DEFAULT_USER_CHARACTER = CharacterCard(id="user-1", story_id="story-1", name="Emma")
+DEFAULT_USER_CHARACTER = CharacterCard(
+    id="user-1", story_id="story-1", name="Emma", type="character"
+)
 
 
 def _make_context() -> SceneContext:

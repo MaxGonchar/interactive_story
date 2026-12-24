@@ -127,7 +127,9 @@ def make_service(
     )
     character_repo = AsyncMock()
     character_repo.get_character.side_effect = lambda story_id, character_id: (
-        CharacterCard(id=character_id, name=character_id.title())
+        CharacterCard(
+            id=character_id, name=character_id.title(), type="character"
+        )
     )
     registry_repo = AsyncMock()
     registry_repo.get_registry.return_value = ModelRegistry(
@@ -318,7 +320,9 @@ async def test_submit_character_turn_persists_action_and_records_both_usages():
     )
     character_agent_factory.assert_called_once_with("pa")
     character_agent.invoke.assert_awaited_once_with(
-        character=CharacterCard(id="villain", name="Villain"),
+        character=CharacterCard(
+            id="villain", name="Villain", type="character"
+        ),
         scene_messages=history,
         player_guidance="",
         player_character_id="hero",

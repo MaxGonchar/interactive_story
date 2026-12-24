@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.exceptions import NotFoundError
+from app.exceptions import CharacterConfigurationError, NotFoundError
 from app.repositories.character_repository import CharacterRepository
 from app.utils import file_paths, yaml_storage
 
@@ -26,6 +26,7 @@ def character_file(tmp_path, monkeypatch):
         yaml_storage.dump_yaml(
             {
                 "name": "Mila",
+                "type": "character",
                 "features": {"traits": ["curious"]},
                 "memory": ["existing memory"],
                 "handwritten_note": {"detail": "preserve me"},
@@ -40,8 +41,7 @@ async def test_get_character_returns_character_card(data_root):
     repo = CharacterRepository()
     result = await repo.get_character(FIXTURE_STORY_ID, "mila")
 
-    assert result.id == "mila"
-    assert result.name == "Mila"
+    assert (result.id, result.name, result.type) == ("mila", "Mila", "character")
 
 
 @pytest.mark.asyncio
@@ -54,6 +54,53 @@ async def test_get_character_returns_all_fields(data_root):
     assert isinstance(result.memory, list)
     assert len(result.memory) > 0
     assert isinstance(result.memory[0], str)
+
+
+@pytest.mark.asyncio
+async def test_get_character_without_memory_defaults_to_empty_list(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    path = file_paths.character_file(FIXTURE_STORY_ID, "mila")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(yaml_storage.dump_yaml({"name": "Mila", "type": "character"}))
+
+    result = await CharacterRepository().get_character(FIXTURE_STORY_ID, "mila")
+
+    assert result.memory == []
+
+
+@pytest.mark.asyncio
+async def test_world_card_read_and_memory_write_preserve_type(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    path = file_paths.character_file(FIXTURE_STORY_ID, "world")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(
+        yaml_storage.dump_yaml(
+            {
+                "name": "The World",
+                "type": "world",
+                "features": {
+                    "description": "A living realm.",
+                    "history": "The northern kingdoms are at war.",
+                },
+            }
+        )
+    )
+    repo = CharacterRepository()
+
+    character = await repo.get_character(FIXTURE_STORY_ID, "world")
+    await repo.append_memory(FIXTURE_STORY_ID, "world", ["A new alliance formed."])
+
+    stored = await yaml_storage.read_yaml(path)
+    assert character.type == "world"
+    assert stored == {
+        "name": "The World",
+        "type": "world",
+        "features": {
+            "description": "A living realm.",
+            "history": "The northern kingdoms are at war.",
+        },
+        "memory": ["A new alliance formed."],
+    }
 
 
 @pytest.mark.asyncio
@@ -108,6 +155,7 @@ async def test_list_characters_returns_character_cards(data_root):
     for card in result:
         assert card.id
         assert card.name
+        assert card.type == "character"
 
 
 @pytest.mark.asyncio
@@ -177,3 +225,66 @@ async def test_memory_methods_preserve_unknown_yaml_keys(
 
     data = await yaml_storage.read_yaml(character_file)
     assert data["handwritten_note"] == {"detail": "preserve me"}
+    assert data["type"] == "character"
+
+
+@pytest.mark.parametrize(
+    "card_data",
+    [
+        {"name": "Mila"},
+        {"name": "Mila", "type": "npc"},
+        {"name": "World", "type": "world"},
+        {"name": "World", "type": "world", "features": {"description": "  "}},
+        {"name": "Mila", "type": "character", "memory": "not a list"},
+        None,
+    ],
+)
+@pytest.mark.asyncio
+async def test_invalid_character_configuration_raises_explicit_error(
+    tmp_path, monkeypatch, card_data
+):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    path = file_paths.character_file(FIXTURE_STORY_ID, "invalid")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(yaml_storage.dump_yaml(card_data))
+
+    with pytest.raises(CharacterConfigurationError):
+        await CharacterRepository().get_character(FIXTURE_STORY_ID, "invalid")
+
+
+@pytest.mark.asyncio
+async def test_malformed_character_yaml_raises_explicit_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    path = file_paths.character_file(FIXTURE_STORY_ID, "invalid")
+    path.parent.mkdir(parents=True)
+    path.write_text("name: [invalid\n", encoding="utf-8")
+
+    with pytest.raises(CharacterConfigurationError):
+        await CharacterRepository().get_character(FIXTURE_STORY_ID, "invalid")
+
+
+@pytest.mark.asyncio
+async def test_list_characters_rejects_duplicate_world_cards(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    story_dir = file_paths.story_file(FIXTURE_STORY_ID).parent
+    story_dir.mkdir(parents=True)
+    file_paths.story_file(FIXTURE_STORY_ID).write_bytes(
+        yaml_storage.dump_yaml(
+            {"title": "Test", "type": "scene", "created_at": "2024-01-01"}
+        )
+    )
+    characters_dir = file_paths.characters_dir(FIXTURE_STORY_ID)
+    characters_dir.mkdir()
+    for character_id in ("world-a", "world-b"):
+        file_paths.character_file(FIXTURE_STORY_ID, character_id).write_bytes(
+            yaml_storage.dump_yaml(
+                {
+                    "name": character_id,
+                    "type": "world",
+                    "features": {"description": "The world."},
+                }
+            )
+        )
+
+    with pytest.raises(CharacterConfigurationError, match="multiple World"):
+        await CharacterRepository().list_characters(FIXTURE_STORY_ID)

@@ -13,11 +13,13 @@ def test_scene_context_construction():
         id="char-1",
         story_id="story-1",
         name="Mila",
+        type="character",
     )
     user_character = CharacterCard(
         id="user-1",
         story_id="story-1",
         name="Emma",
+        type="character",
     )
     message = Message(id=1, role="user", content="Hello?")
 
@@ -44,6 +46,7 @@ def test_scene_context_empty_lists():
         id="user-1",
         story_id="story-1",
         name="Emma",
+        type="character",
     )
 
     ctx = SceneContext(

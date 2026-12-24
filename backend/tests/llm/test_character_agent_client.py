@@ -28,6 +28,7 @@ def _character() -> CharacterCard:
     return CharacterCard(
         id="c1",
         name="Mira",
+        type="character",
         features={"personality": "Wary and sharp", "goals": ["Find the key"]},
         memory=["Met the hero at the gate", "Lost her dagger"],
     )
