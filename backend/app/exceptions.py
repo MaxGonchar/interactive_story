@@ -124,6 +124,18 @@ class ModelRegistryError(DomainError):
     message = "Model registry configuration is invalid"
 
 
+class CharacterConfigurationError(DomainError):
+    """Raised when a character card or story character configuration is invalid."""
+
+    http_status = 500
+    error_code = "internal_error"
+    message = "Character configuration is invalid"
+
+    def __init__(self, message: str = "Character configuration is invalid") -> None:
+        self.message = message
+        super().__init__(message)
+
+
 class InvalidModelError(DomainError):
     """Raised when a requested model is not in the backend registry."""
 

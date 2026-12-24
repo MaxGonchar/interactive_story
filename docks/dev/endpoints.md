@@ -104,10 +104,12 @@ List the characters available in a story.
 ```json
 {
     "data": [
-        {"id": "captain", "name": "The Captain"}
+        {"id": "captain", "name": "The Captain", "type": "character"}
     ]
 }
 ```
+
+Invalid or missing character-card types, malformed World descriptions, and duplicate World cards are reported as `500 internal_error` configuration failures.
 
 ### GET /api/models
 

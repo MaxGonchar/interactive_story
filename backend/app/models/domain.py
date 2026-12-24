@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 # TODO: move to Enums with methods for subset returning
 StoryType = Literal["scene", "choice_driven", "character_driven"]
+CharacterType = Literal["character", "world"]
 LLMUsageOperation = Literal[
     "scene_reply",
     "scene_summary",
@@ -41,8 +42,19 @@ class StoryMeta(BaseModel):
 class CharacterCard(BaseModel):
     id: str
     name: str
+    type: CharacterType
     features: dict[str, str | list[str]] = {}
     memory: list[str] = []
+
+    @model_validator(mode="after")
+    def validate_world_description(self) -> "CharacterCard":
+        if self.type == "world":
+            description = self.features.get("description")
+            if not isinstance(description, str) or not description.strip():
+                raise ValueError(
+                    "World character cards require a non-blank features.description"
+                )
+        return self
 
     def _feature_lines(self) -> list[str]:
         lines: list[str] = []

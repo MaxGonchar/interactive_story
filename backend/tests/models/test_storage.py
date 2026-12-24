@@ -174,14 +174,16 @@ def test_character_yaml_parses_fixture():
 
 
 def test_character_yaml_defaults():
-    char = CharacterYaml(name="Bun")
+    char = CharacterYaml(name="Bun", type="character")
     assert char.features == {}
     assert char.memory == []
+    assert char.type == "character"
 
 
 def test_character_yaml_with_features_and_memory():
     char = CharacterYaml(
         name="Bun",
+        type="character",
         features={"appearance": "Fluffy.", "traits": ["Curious", "Playful"]},
         memory=["Learned to use a toilet."],
     )
@@ -192,7 +194,34 @@ def test_character_yaml_with_features_and_memory():
 
 def test_character_yaml_missing_name_raises():
     with pytest.raises(ValidationError):
-        CharacterYaml()
+        CharacterYaml(type="character")
+
+
+@pytest.mark.parametrize("data", [{"name": "Bun"}, {"name": "Bun", "type": "npc"}])
+def test_character_yaml_requires_valid_type(data):
+    with pytest.raises(ValidationError):
+        CharacterYaml.model_validate(data)
+
+
+def test_world_character_yaml_requires_non_blank_description():
+    with pytest.raises(ValidationError, match="non-blank features.description"):
+        CharacterYaml(name="World", type="world", features={"description": "  "})
+
+
+def test_world_character_yaml_accepts_description_and_other_features():
+    char = CharacterYaml(
+        name="World",
+        type="world",
+        features={
+            "description": "An ancient, living realm.",
+            "history": "The northern kingdoms are at war.",
+        },
+    )
+
+    assert char.features == {
+        "description": "An ancient, living realm.",
+        "history": "The northern kingdoms are at war.",
+    }
 
 
 # ---------------------------------------------------------------------------

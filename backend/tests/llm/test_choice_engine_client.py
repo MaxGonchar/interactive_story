@@ -10,8 +10,8 @@ from langchain_core.exceptions import OutputParserException
 from app.llm.choice_engine_client import ChoiceEngineClient
 from app.models.domain import CharacterCard, Choice
 
-DEFAULT_USER_CHARACTER = CharacterCard(id="c-1", name="Aria")
-DEFAULT_SUPPORTING_CHARACTER = CharacterCard(id="c-2", name="Bram")
+DEFAULT_USER_CHARACTER = CharacterCard(id="c-1", name="Aria", type="character")
+DEFAULT_SUPPORTING_CHARACTER = CharacterCard(id="c-2", name="Bram", type="character")
 
 
 def _make_client() -> ChoiceEngineClient:

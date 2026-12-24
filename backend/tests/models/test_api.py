@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from app.models.api import (
     CreateSceneRequest,
     CreateSceneResponse,
+    CharacterListItem,
     FinishSceneRequest,
     MessageModel,
     RegenerateData,
@@ -23,6 +24,22 @@ def test_story_list_item_has_type_field():
 def test_story_list_item_type_choice_driven():
     item = StoryListItem(id="abc", title="Test", type="choice_driven")
     assert item.type == "choice_driven"
+
+
+def test_character_list_item_includes_character_type():
+    item = CharacterListItem(id="captain", name="The Captain", type="character")
+
+    assert item.model_dump() == {
+        "id": "captain",
+        "name": "The Captain",
+        "type": "character",
+    }
+
+
+def test_character_list_item_accepts_world_type():
+    item = CharacterListItem(id="world", name="The World", type="world")
+
+    assert item.type == "world"
 
 
 def test_regenerate_response_validates():

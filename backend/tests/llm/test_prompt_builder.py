@@ -31,6 +31,7 @@ def _make_character(**kwargs) -> CharacterCard:
         id="char-1",
         story_id="story-1",
         name="Sarah",
+        type="character",
         features={},
         memory=[],
     )
@@ -39,7 +40,9 @@ def _make_character(**kwargs) -> CharacterCard:
 
 
 def _make_user_character() -> CharacterCard:
-    return CharacterCard(id="user-1", story_id="story-1", name="Mila")
+    return CharacterCard(
+        id="user-1", story_id="story-1", name="Mila", type="character"
+    )
 
 
 def _story_message(

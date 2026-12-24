@@ -18,4 +18,8 @@ async def list_characters(
     repo: CharacterRepository = Depends(get_character_repository),
 ):
     characters = await repo.list_characters(story_id)
-    return {"data": [{"id": c.id, "name": c.name} for c in characters]}
+    return {
+        "data": [
+            {"id": c.id, "name": c.name, "type": c.type} for c in characters
+        ]
+    }

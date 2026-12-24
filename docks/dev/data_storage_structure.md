@@ -77,6 +77,7 @@ Path: `<DATA_ROOT>/stories/<story_id>/characters/<character_id>.yaml`
 
 ```yaml
 name: "Captain Mora"
+type: "character"
 features:
   appearance: "A sea-worn coat and a scar over the left eyebrow."
   traits:
@@ -87,6 +88,19 @@ memory:
 ```
 
 `name` is a string. `features` is a mapping whose values are either strings or lists of strings; it defaults to an empty mapping. `memory` is a list of strings and defaults to an empty list. The character ID comes from the filename, not the document.
+
+Every card must explicitly set `type` to `character` or `world`; missing and unknown values are configuration errors and are never inferred. A World card must have a non-blank string at `features.description`, and a story may contain at most one World card. Existing character cards must be manually updated with `type: character` unless they define World. No automated migration is performed. Unknown hand-authored fields are retained when the application updates character memory.
+
+A World card example:
+
+```yaml
+name: "The World"
+type: "world"
+features:
+  description: "A living realm shaped by ancient magic."
+  history: "The northern kingdoms have been at war for centuries."
+memory: []
+```
 
 ### Scene metadata
 

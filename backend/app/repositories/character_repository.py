@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from app.exceptions import NotFoundError
+import yaml
+from pydantic import ValidationError
+
+from app.exceptions import CharacterConfigurationError, NotFoundError
 from app.models.domain import CharacterCard
 from app.models.storage import CharacterYaml
 from app.utils import file_paths, yaml_storage
@@ -17,10 +20,15 @@ class CharacterRepository:
         path = file_paths.character_file(story_id, character_id)
         try:
             data = await yaml_storage.read_yaml(path)
+            character = CharacterYaml.model_validate(data)
         except FileNotFoundError:
             raise NotFoundError(f"Character '{character_id}' not found")
+        except (OSError, TypeError, ValidationError, yaml.YAMLError) as exc:
+            raise CharacterConfigurationError(
+                f"Character '{character_id}' configuration is invalid"
+            ) from exc
 
-        return path, data, CharacterYaml(**data)
+        return path, data, character
 
     async def _write_character_yaml(
         self, path: Path, data: dict, character: CharacterYaml
@@ -42,6 +50,7 @@ class CharacterRepository:
         return CharacterCard(
             id=character_id,
             name=char.name,
+            type=char.type,
             features=char.features,
             memory=char.memory,
         )
@@ -91,4 +100,9 @@ class CharacterRepository:
             return [p.stem for p in d.iterdir() if p.suffix == ".yaml"]
 
         character_ids = await asyncio.to_thread(_scan_character_ids)
-        return await self.get_characters(story_id, character_ids)
+        characters = await self.get_characters(story_id, character_ids)
+        if sum(character.type == "world" for character in characters) > 1:
+            raise CharacterConfigurationError(
+                f"Story '{story_id}' contains multiple World character cards"
+            )
+        return characters

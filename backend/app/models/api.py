@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
-from app.models.domain import StoryType
+from app.models.domain import CharacterType, StoryType
 
 
 # ---------------------------------------------------------------------------
@@ -44,6 +44,7 @@ class StoryListResponse(BaseModel):
 class CharacterListItem(BaseModel):
     id: str
     name: str
+    type: CharacterType
 
 
 class CharacterListResponse(BaseModel):

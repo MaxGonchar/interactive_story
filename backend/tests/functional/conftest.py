@@ -29,12 +29,14 @@ created_at: "2024-01-01T00:00:00Z"
 
 _HERO_YAML = """\
 name: Hero
+type: character
 features: {}
 memory: []
 """
 
 _VILLAIN_YAML = """\
 name: Villain
+type: character
 features: {}
 memory: []
 """
@@ -61,6 +63,7 @@ created_at: "2024-01-01T00:00:00Z"
 
 _CAPTAIN_YAML = """\
 name: Captain
+type: character
 features: {}
 memory:
   - The navigator once saved the ship.
@@ -68,6 +71,7 @@ memory:
 
 _NAVIGATOR_YAML = """\
 name: Navigator
+type: character
 features: {}
 memory: []
 """
