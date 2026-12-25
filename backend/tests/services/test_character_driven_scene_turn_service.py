@@ -8,6 +8,7 @@ from app.exceptions import (
     CharacterNotInSceneError,
     InvalidCharacterTurnError,
     InvalidModelError,
+    InvalidSceneParticipantsError,
     ItemNotReplaceableError,
     LLMError,
     NotFoundError,
@@ -15,6 +16,7 @@ from app.exceptions import (
     SceneFinishedError,
 )
 from app.llm.models import LLMCompletion
+from app.llm.world_agent_client import WorldAgentClient, WorldTurnOutput
 from app.models.api import (
     CharacterDrivenCharacterActor,
     CharacterDrivenCharacterTurnRequest,
@@ -174,6 +176,7 @@ def make_service(
         usage_repo,
         factory,
         character_agent_factory,
+        MagicMock(),
     )
     return (
         service,
@@ -185,6 +188,183 @@ def make_service(
         character_agent_factory,
         character_repo,
     )
+
+
+def make_world_service(narrator_error=None, player_world=False, world_participates=True):
+    metadata = make_metadata()
+    metadata.character_ids = ["world"] if world_participates and not player_world else []
+    if player_world:
+        metadata.user_character_id = "world"
+    metadata.context = ["CONTEXT_SENTINEL"]
+    metadata.scene_summary = ["SUMMARY_SENTINEL"]
+    service, cd_repo, usage_repo, narrator, _, character_agent, _, character_repo = (
+        make_service(metadata=metadata, narrator_error=narrator_error)
+    )
+    world = CharacterCard(
+        id="world",
+        name="World",
+        type="world",
+        features={"description": "DESCRIPTION_SENTINEL", "secret": "PROFILE_SENTINEL"},
+        memory=["EVENT_SENTINEL"],
+    )
+    character_repo.get_character.side_effect = lambda story_id, character_id: (
+        world if character_id == "world"
+        else CharacterCard(id=character_id, name="Hero", type="character")
+    )
+    world_agent = MagicMock()
+    world_agent.invoke = AsyncMock(
+        return_value=make_completion(result=WorldTurnOutput(action="A bell rings."))
+    )
+    service._world_agent_client_factory = lambda _: world_agent
+    cd_repo.get_messages.return_value = [
+        _OPENING,
+        CharacterDrivenMessage(
+            id=2,
+            input=CharacterDrivenInput(
+                author="hero", action="ACTION_SENTINEL", internal="INTERNAL_SENTINEL"
+            ),
+            narration="A lantern sways.",
+            llm_data=CharacterDrivenLLMData(
+                character_model_id=None, narrator_model_id="model-b"
+            ),
+        ),
+    ]
+    return service, cd_repo, usage_repo, narrator, character_agent, world_agent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("guidance", [None, "Bring the ferry"])
+async def test_world_turn_reuses_narration_persistence_and_usage(guidance):
+    service, cd_repo, usage_repo, narrator, character_agent, world_agent = make_world_service()
+
+    _, message = await service.submit_turn(
+        STORY_ID, SCENE_ID, make_character_request("world", guidance)
+    )
+
+    world_agent.invoke.assert_awaited_once_with(
+        world_description="DESCRIPTION_SENTINEL",
+        world_history=["EVENT_SENTINEL"],
+        scene_narrations=["A bell rings.", "A lantern sways."],
+        player_guidance=guidance,
+    )
+    character_agent.invoke.assert_not_awaited()
+    assert message.input == CharacterDrivenInput(
+        author="world", action="A bell rings.", guidance=guidance,
+        character_action_format="structured",
+    )
+    assert narrator.invoke.await_args.kwargs == {
+        "story_context": ["CONTEXT_SENTINEL"],
+        "general_scene_guide": "Build tension.",
+        "writing_style": "Cinematic.",
+        "scene_narrations": ["A bell rings.", "A lantern sways."],
+        "actor_name": "World",
+        "current_turn": "**ACTION:** A bell rings.",
+        "is_world_turn": True,
+    }
+    cd_repo.append_message.assert_awaited_once()
+    assert [(call.args[1].operation, call.args[1].character_id) for call in usage_repo.append.await_args_list] == [
+        ("character_action", "world"), ("narration", None)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_world_prompt_excludes_private_scene_and_profile_inputs():
+    service, _, _, _, _, _ = make_world_service()
+    model = MagicMock()
+    model.ainvoke = AsyncMock(return_value=MagicMock(
+        content='{"action":"A bell rings."}',
+        response_metadata={
+            "provider_model_id": "pa", "provider_created": 1, "duration_ms": 10
+        },
+        usage_metadata={"input_tokens": 1, "output_tokens": 2, "total_tokens": 3},
+    ))
+    service._world_agent_client_factory = lambda _: WorldAgentClient(model)
+
+    await service.submit_turn(STORY_ID, SCENE_ID, make_character_request("world", "GUIDANCE_SENTINEL"))
+
+    messages = model.ainvoke.await_args.args[0]
+    prompt = "\n".join(message.content for message in messages)
+    for included in (
+        "DESCRIPTION_SENTINEL", "EVENT_SENTINEL", "A bell rings.",
+        "A lantern sways.", "GUIDANCE_SENTINEL",
+    ):
+        assert included in prompt
+    for excluded in (
+        "CONTEXT_SENTINEL", "SUMMARY_SENTINEL", "ACTION_SENTINEL",
+        "INTERNAL_SENTINEL", "PROFILE_SENTINEL",
+    ):
+        assert excluded not in prompt
+    assert prompt.index("A bell rings.") < prompt.index("A lantern sways.")
+
+
+@pytest.mark.asyncio
+async def test_world_replacement_excludes_replaced_item_and_records_usage():
+    service, cd_repo, usage_repo, _, _, world_agent = make_world_service()
+    cd_repo.replace_message.side_effect = lambda story, scene, item_id, inp, narration, llm_data: (
+        CharacterDrivenMessage(id=item_id, input=inp, narration=narration, llm_data=llm_data)
+    )
+
+    _, message = await service.replace_turn(
+        STORY_ID, SCENE_ID, 2, make_character_request("world")
+    )
+
+    assert message.id == 2
+    assert world_agent.invoke.await_args.kwargs["scene_narrations"] == ["A bell rings."]
+    cd_repo.replace_message.assert_awaited_once()
+    assert [(call.args[1].operation, call.args[1].message_id, call.args[1].character_id)
+            for call in usage_repo.append.await_args_list] == [
+        ("character_action", 2, "world"), ("narration", 2, None)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_absent_world_is_rejected_before_generation():
+    service, cd_repo, usage_repo, narrator, _, world_agent = make_world_service(
+        world_participates=False
+    )
+
+    with pytest.raises(CharacterNotInSceneError):
+        await service.submit_turn(STORY_ID, SCENE_ID, make_character_request("world"))
+
+    world_agent.invoke.assert_not_awaited()
+    narrator.invoke.assert_not_awaited()
+    cd_repo.append_message.assert_not_awaited()
+    usage_repo.append.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace", [False, True])
+@pytest.mark.parametrize("failure", ["private", "narrator"])
+async def test_world_failure_does_not_save_item_or_usage(replace, failure):
+    service, cd_repo, usage_repo, narrator, _, world_agent = make_world_service()
+    if failure == "private":
+        world_agent.invoke.return_value = make_completion(
+            result={"action": "A bell rings.", "internal": "private"}
+        )
+    else:
+        narrator.invoke.side_effect = LLMError("Narrator failed")
+
+    with pytest.raises(LLMError):
+        if replace:
+            await service.replace_turn(STORY_ID, SCENE_ID, 2, make_character_request("world"))
+        else:
+            await service.submit_turn(STORY_ID, SCENE_ID, make_character_request("world"))
+
+    cd_repo.append_message.assert_not_awaited()
+    cd_repo.replace_message.assert_not_awaited()
+    usage_repo.append.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_world_player_in_legacy_scene_is_rejected_before_generation():
+    service, cd_repo, usage_repo, narrator, _, _ = make_world_service(player_world=True)
+
+    with pytest.raises(InvalidSceneParticipantsError, match="World cannot"):
+        await service.submit_turn(STORY_ID, SCENE_ID, make_request())
+
+    narrator.invoke.assert_not_awaited()
+    cd_repo.append_message.assert_not_awaited()
+    usage_repo.append.assert_not_awaited()
 
 
 @pytest.mark.asyncio

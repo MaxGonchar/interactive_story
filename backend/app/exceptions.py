@@ -89,6 +89,18 @@ class CharacterNotInSceneError(DomainError):
     message = "Character is not part of this scene"
 
 
+class InvalidSceneParticipantsError(DomainError):
+    """Scene participants do not satisfy character-driven play rules."""
+
+    http_status = 422
+    error_code = "validation_error"
+    message = "Scene participants are invalid"
+
+    def __init__(self, message: str = "Scene participants are invalid") -> None:
+        self.message = message
+        super().__init__(message)
+
+
 class InvalidCharacterMemoryUpdatesError(DomainError):
     """Finish rejected because memory updates do not match scene participants."""
 

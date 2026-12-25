@@ -4,8 +4,15 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.exceptions import ActiveSceneExistsError, InvalidModelError, NotFoundError
+from app.exceptions import (
+    ActiveSceneExistsError,
+    CharacterConfigurationError,
+    InvalidModelError,
+    InvalidSceneParticipantsError,
+    NotFoundError,
+)
 from app.models.domain import (
+    CharacterCard,
     CharacterDrivenLLMData,
     CharacterDrivenMessage,
     ModelMetadata,
@@ -51,6 +58,10 @@ def make_service(
     story_repo = AsyncMock()
     story_repo.get_story.return_value = make_story_meta(scenes or [])
     scene_repo = AsyncMock()
+    character_repo = AsyncMock()
+    character_repo.get_character.side_effect = lambda story_id, character_id: CharacterCard(
+        id=character_id, name=character_id, type="character"
+    )
     registry_repo = AsyncMock()
     registry_repo.get_registry.return_value = ModelRegistry(
         models={
@@ -60,7 +71,7 @@ def make_service(
         default_model_id="model-a",
     )
     service = CharacterDrivenSceneCreationService(
-        story_repo, scene_repo, ModelRegistryService(registry_repo)
+        story_repo, scene_repo, ModelRegistryService(registry_repo), character_repo
     )
     return service, scene_repo
 
@@ -132,7 +143,51 @@ async def test_create_rejects_when_active_scene_exists():
 @pytest.mark.asyncio
 async def test_create_propagates_unknown_character():
     service, scene_repo = make_service()
-    scene_repo.create_scene.side_effect = NotFoundError("Character 'x' not found")
+    service._character_repo.get_character.side_effect = NotFoundError("Character 'x' not found")
 
     with pytest.raises(NotFoundError):
         await service.create(**_BASE_KWARGS)
+
+    scene_repo.create_scene.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_world_as_player():
+    service, scene_repo = make_service()
+    service._character_repo.get_character.return_value = CharacterCard(
+        id="world", name="World", type="world", features={"description": "A world"}
+    )
+    service._character_repo.get_character.side_effect = None
+
+    with pytest.raises(InvalidSceneParticipantsError, match="World cannot"):
+        await service.create(**{**_BASE_KWARGS, "user_character_id": "world"})
+
+    scene_repo.create_scene.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("character_ids", [["villain", "villain"], ["hero"]])
+async def test_create_rejects_invalid_participants_in_service(character_ids):
+    service, scene_repo = make_service()
+
+    with pytest.raises(InvalidSceneParticipantsError):
+        await service.create(**{**_BASE_KWARGS, "character_ids": character_ids})
+
+    scene_repo.create_scene.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [NotFoundError("Character missing"), CharacterConfigurationError("Invalid card")]
+)
+async def test_create_rejects_missing_or_invalid_participant_before_persistence(error):
+    service, scene_repo = make_service()
+    service._character_repo.get_character.side_effect = [
+        CharacterCard(id="hero", name="Hero", type="character"),
+        error,
+    ]
+
+    with pytest.raises(type(error)):
+        await service.create(**_BASE_KWARGS)
+
+    scene_repo.create_scene.assert_not_awaited()

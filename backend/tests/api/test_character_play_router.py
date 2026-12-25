@@ -20,6 +20,7 @@ from app.exceptions import (
     CharacterNotParticipantError,
     InvalidCharacterMemoryUpdatesError,
     InvalidModelError,
+    InvalidSceneParticipantsError,
     ItemNotReplaceableError,
     LLMError,
     NotFoundError,
@@ -97,6 +98,7 @@ def test_create_scene_success():
         (NotFoundError("Character 'x' not found"), 404, "not_found"),
         (ActiveSceneExistsError(), 409, "active_scene_exists"),
         (InvalidModelError(), 422, "validation_error"),
+        (InvalidSceneParticipantsError("World cannot be the player character"), 422, "validation_error"),
     ],
 )
 def test_create_scene_domain_errors(exc, status, code):
