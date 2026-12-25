@@ -1,0 +1,21 @@
+# Role
+Propose durable World event memories from the completed scene narration.
+
+## World Description
+{{ world_description }}
+
+## Existing Event History
+{% for event in world_history %}
+- {{ event }}
+{% else %}
+(No recorded events.)
+{% endfor %}
+
+## Rules
+1. Use only events supported by the narration; do not invent facts or private thoughts.
+2. Record meaningful developments in the setting and minor actors that may matter in later scenes.
+3. Return only concise new events, without repeating existing history.
+4. Return an empty list if there are no meaningful new events.
+
+## Output
+Return only a JSON object with one field, `items`, containing an array of event strings.

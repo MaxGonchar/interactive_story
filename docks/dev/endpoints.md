@@ -495,7 +495,7 @@ The response has `Cache-Control: no-store`. **Errors**: `404 not_found`; `409 sc
 
 ### GET /api/stories/{story_id}/character-play/scenes/{scene_id}/characters/{character_id}/memory/draft
 
-Generate a fresh memory-update draft for one participating character, including the player character when assigned. Draft generation does not update the character file and uses the configured `SUMMARY_MODEL`. An empty `memory_updates` list is valid.
+Generate a fresh memory-update draft for one participating character, including the player character when assigned and World even if it was never triggered. A World draft uses only its description, recorded events, and ordered scene narration; it excludes turn inputs, internal fields, scene context, and scene summaries. Draft generation does not update the character file and uses the configured `SUMMARY_MODEL`. An empty `memory_updates` list is valid.
 
 **Response 200**
 
@@ -526,7 +526,7 @@ Save the reviewed summary and memory updates, then mark the scene finished.
 }
 ```
 
-`scene_summary` must contain 1–100 non-empty strings. `character_memory_updates` must contain exactly one key for every scene participant, including the player character if assigned; each list may be empty. New memory entries are appended to character files, skipping entries already present.
+`scene_summary` must contain 1–100 non-empty strings. `character_memory_updates` must contain exactly one key for every scene participant, including the player character if assigned and World if participating; each list may be empty. New memory entries are appended to character files, skipping entries already present or repeated in the submitted list.
 
 **Response 200**
 

@@ -88,7 +88,11 @@ async def test_world_card_read_and_memory_write_preserve_type(tmp_path, monkeypa
     repo = CharacterRepository()
 
     character = await repo.get_character(FIXTURE_STORY_ID, "world")
-    await repo.append_memory(FIXTURE_STORY_ID, "world", ["A new alliance formed."])
+    await repo.append_memory(
+        FIXTURE_STORY_ID, "world",
+        ["A new alliance formed.", "A new alliance formed.", "A ferry arrived."],
+    )
+    await repo.append_memory(FIXTURE_STORY_ID, "world", ["A ferry arrived."])
 
     stored = await yaml_storage.read_yaml(path)
     assert character.type == "world"
@@ -99,7 +103,7 @@ async def test_world_card_read_and_memory_write_preserve_type(tmp_path, monkeypa
             "description": "A living realm.",
             "history": "The northern kingdoms are at war.",
         },
-        "memory": ["A new alliance formed."],
+        "memory": ["A new alliance formed.", "A ferry arrived."],
     }
 
 

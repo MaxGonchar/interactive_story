@@ -200,6 +200,8 @@ A player turn invokes the narrator; a character turn invokes the character agent
 
 World is allowed only as a supporting participant. Its generated turn uses the same structured representation with a non-blank `action` and no `internal`, `speech`, or `tone` fields. The World agent sees `features.description`, the root `memory` event list, ordered narration, and optional guidance, but not raw inputs, private structured fields, scene context, or summaries. World turns and replacements retain the same atomic item and usage behavior as other character turns.
 
+World event-memory drafts use only `features.description`, root `memory`, and ordered narration, including when World was never triggered. Drafts are unsaved; finish requires a reviewed list for World like every other participant and appends non-duplicate events, including accepting an empty list.
+
 ### Choice-driven history
 
 Path: `<DATA_ROOT>/stories/<story_id>/history.yaml`

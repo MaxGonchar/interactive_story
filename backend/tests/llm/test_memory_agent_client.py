@@ -215,6 +215,53 @@ async def test_prompt_without_memories_shows_placeholder():
 
 
 @pytest.mark.asyncio
+async def test_world_memory_prompt_contains_only_world_description_history_and_narration():
+    client, captured = _client(json.dumps({"items": []}))
+    world = CharacterCard(
+        id="world",
+        name="World",
+        type="world",
+        features={"description": "WORLD_DESCRIPTION", "history": "PRIVATE_FEATURE"},
+        memory=["WORLD_HISTORY"],
+    )
+    messages = [
+        _message(1, None, None, "NARRATION_FIRST"),
+        CharacterDrivenMessage(
+            id=2,
+            input=CharacterDrivenInput(
+                author="c1",
+                action="RAW_ACTION",
+                guidance="PRIVATE_GUIDANCE",
+                internal="PRIVATE_THOUGHT",
+                speech="RAW_SPEECH",
+                tone="RAW_TONE",
+                character_action_format="structured",
+            ),
+            narration="NARRATION_SECOND",
+            llm_data=CharacterDrivenLLMData(
+                narrator_model_id="m", character_model_id="c"
+            ),
+        ),
+    ]
+
+    result = await client.invoke(world, messages, {"c1": "PRIVATE_ACTOR"})
+
+    system, user = captured[0]
+    prompt = system.content + user.content
+    assert result.result == []
+    assert "WORLD_DESCRIPTION" in prompt
+    assert "WORLD_HISTORY" in prompt
+    assert "NARRATION_FIRST" in prompt
+    assert "NARRATION_SECOND" in prompt
+    assert prompt.index("NARRATION_FIRST") < prompt.index("NARRATION_SECOND")
+    for private in (
+        "PRIVATE_FEATURE", "RAW_ACTION", "PRIVATE_GUIDANCE", "PRIVATE_THOUGHT",
+        "RAW_SPEECH", "RAW_TONE", "PRIVATE_ACTOR",
+    ):
+        assert private not in prompt
+
+
+@pytest.mark.asyncio
 async def test_invoke_raises_on_malformed_response():
     client, _ = _client("not valid json at all")
 

@@ -24,6 +24,10 @@ CARDS = {
     "captain": CharacterCard(id="captain", name="Captain", type="character"),
     "navigator": CharacterCard(id="navigator", name="Navigator", type="character"),
     "hero": CharacterCard(id="hero", name="Hero", type="character"),
+    "world": CharacterCard(
+        id="world", name="World", type="world",
+        features={"description": "A foggy harbor."}, memory=["An old event."],
+    ),
 }
 
 
@@ -112,6 +116,30 @@ async def test_draft_allows_empty_result():
     result = await service.draft(STORY_ID, SCENE_ID, "captain")
 
     assert result == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("updates", [[], ["A new event."]])
+async def test_untriggered_world_draft_records_usage_without_saving(updates):
+    metadata = make_scene_metadata(
+        story_id=STORY_ID, scene_id=SCENE_ID,
+        character_ids=["world"], user_character_id="hero",
+        context=["PRIVATE_SCENE_CONTEXT"],
+    ).model_copy(update={"scene_summary": ["PRIVATE_SCENE_SUMMARY"]})
+    service, llm_client, usage_repo = make_service(metadata=metadata, llm_return=updates)
+
+    result = await service.draft(STORY_ID, SCENE_ID, "world")
+
+    assert result == updates
+    llm_client.invoke.assert_awaited_once_with(
+        CARDS["world"], make_messages(), {"world": "World", "hero": "Hero"}, "hero"
+    )
+    service._character_repo.append_memory.assert_not_awaited()
+    service._scene_repo.save_metadata.assert_not_awaited()
+    usage = usage_repo.append.await_args.args[1]
+    assert (usage.operation, usage.scene_id, usage.character_id) == (
+        "character_memory_update", SCENE_ID, "world"
+    )
 
 
 @pytest.mark.asyncio

@@ -809,6 +809,18 @@ def test_memory_draft_empty_updates_is_valid():
     assert resp.json() == {"data": {"character_id": "navigator", "memory_updates": []}}
 
 
+def test_world_memory_draft_returns_empty_updates():
+    svc = _make_memory_service([])
+    app.dependency_overrides[get_character_driven_scene_memory_service] = lambda: svc
+
+    resp = TestClient(app).get(f"{_URL}/1/characters/world/memory/draft")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"data": {"character_id": "world", "memory_updates": []}}
+    assert resp.headers["cache-control"] == "no-store"
+    svc.draft.assert_awaited_once_with(_STORY_ID, 1, "world")
+
+
 @pytest.mark.parametrize(
     "exc,status,code",
     [
