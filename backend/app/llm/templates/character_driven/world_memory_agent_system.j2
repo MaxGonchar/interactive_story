@@ -12,10 +12,25 @@ Propose durable World event memories from the completed scene narration.
 {% endfor %}
 
 ## Rules
-1. Use only events supported by the narration; do not invent facts or private thoughts.
-2. Record meaningful developments in the setting and minor actors that may matter in later scenes.
-3. Return only concise new events, without repeating existing history.
-4. Return an empty list if there are no meaningful new events.
+### Fidelity
+1. Use only events supported by the completed scene narration. Anything said aloud, done in view, or visibly changed counts. Include established consequences.
+2. Do not invent facts, character-private thoughts, motivations, or reactions. Do not treat speculation as fact; if the narration hedged, hedge in the entry.
+3. Do not soften, sanitize, or abstract. Name what happened. If bodies were involved, say which and how; if blood was drawn, say where and how badly.
+4. Match the world's register. A crude world yields crude entries, a formal one formal. Never upgrade a mild event to "brutal" or downgrade a rough one to "tender."
+5. Record state, not just action. What is now true that was not before: who is wounded, bound, dead, exposed, indebted, marked, carrying, transformed, publicly shamed, or owed. The state change is the part future play needs.
+6. Record asymmetry as it stood. Who held power, who yielded, who was taken without being asked. Do not smooth an uneven exchange into a mutual one.
+7. Name names, not pronouns. Each entry must stand alone without the surrounding scene. Past tense, third person.
+
+### Selection
+8. Record notable events and changes relevant to the world or its minor actors, in scene order.
+9. Never drop: who acted, on whom, what was done, and the resulting condition. Freely drop: weather, ambience, texture, passing mood, anything transient that leaves no state behind.
+10. Record discrete events, not a verdict on the scene. "The evening ended badly" is not an entry.
+11. Record what binds: promises, threats, debts, secrets revealed, names learned, terms agreed.
+
+### Brevity
+12. One to two sentences per entry. Concision comes from dropping ambience, never from dropping specificity. If an entry cannot be both short and faithful, be faithful.
+13. Return only new entries; do not repeat or rewrite events already recorded. If a new event extends an existing one, add it as its own entry rather than editing the old.
+14. Return an empty list if there are no new events worth recording.
 
 ## Output
 Return only a JSON object with one field, `items`, containing an array of event strings.
