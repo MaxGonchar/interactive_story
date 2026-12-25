@@ -21,6 +21,7 @@ backend/app/
   llm/
     choice_engine_client.py
     character_agent_client.py
+    world_agent_client.py
     narrator_client.py
     memory_agent_client.py
     logging_config.py
@@ -149,7 +150,7 @@ Component and API-module test files are colocated with the modules they cover. P
 ### Character-driven play
 
 1. `character_play.py` handles character-driven scene creation and read requests, then delegates turn, item, draft, and finish operations to their injected services.
-2. `CharacterDrivenSceneTurnService` loads scene history and participants. Player turns invoke `NarratorClient`; character turns invoke `CharacterAgentClient` and then `NarratorClient`.
+2. `CharacterDrivenSceneTurnService` loads scene history and participants. Player turns invoke `NarratorClient`; ordinary character turns invoke `CharacterAgentClient` and then `NarratorClient`. World turns invoke `WorldAgentClient` with description, event memory, narration, and guidance only, followed by the normal narrator with a World-specific attribution instruction.
 3. A complete turn item is persisted by `CharacterDrivenSceneRepository` after generation succeeds. Replacement updates the latest item in place; edit changes its narration and delete removes only the latest non-opening item.
 4. Summary and memory draft services return generated text without saving it to scene or character data. Finish persists the submitted summary and participant memory updates through the scene and character repositories, then marks the scene finished.
 5. `api/character_play.js` connects the routes to `NewCharacterScenePage` and `CharacterScenePage`; the latter renders the story timeline, turn composer, and finish review modal.

@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from app.api.dependencies import get_narrator_client_factory, get_world_agent_client_factory
 from app.exceptions import LLMError
+from app.llm.world_agent_client import WorldAgentClient
+from app.main import app
 from tests.functional.conftest import _CHARACTER_STORY_ID
 
 _STORY_URL = f"/api/stories/{_CHARACTER_STORY_ID}"
@@ -334,3 +341,110 @@ def test_failed_character_turn_does_not_append_an_item(character_driven_client):
             },
         }
     ]
+
+
+def test_world_is_not_allowed_as_player(character_driven_client):
+    client, _ = character_driven_client
+
+    response = client.post(_SCENES_URL, json={**_CREATE_PAYLOAD, "user_character_id": "world"})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {"code": "validation_error", "message": "World cannot be the player character"}
+    }
+
+
+def test_world_turn_replace_edit_and_delete(character_driven_client):
+    client, _ = character_driven_client
+    world_agent = app.dependency_overrides[get_world_agent_client_factory]()("unused")
+    world_request = {
+        **_CHARACTER_TURN_PAYLOAD,
+        "actor": {"type": "character", "character_id": "world"},
+    }
+
+    created = client.post(_SCENES_URL, json={**_CREATE_PAYLOAD, "character_ids": ["world"]})
+    turn = client.post(_CHARACTER_TURN_URL, json=world_request)
+    replacement = client.post(
+        f"{_CHARACTER_TURN_URL}/2/replace",
+        json={**world_request, "guidance": None},
+    )
+    edited = client.put(f"{_SCENE_URL}/items/2", json={"narration": "A ship arrives."})
+    deleted = client.delete(f"{_SCENE_URL}/items/2")
+    scene = client.get(_SCENE_URL)
+
+    assert created.status_code == 201
+    assert turn.status_code == 200
+    assert turn.json()["data"] == {
+        "id": 2,
+        "actor": {"type": "character", "character_id": "world"},
+        "input": {"guidance": "Point out the safest route."},
+        "character_action": "**ACTION:** A bell rings in the fog.",
+        "narration": "The lantern swings over the pier.",
+        "llm_data": {"character_model_id": "character-model", "narrator_model_id": "narrator-model"},
+    }
+    assert replacement.status_code == 200
+    assert replacement.json()["data"]["id"] == 2
+    assert world_agent.invoke.await_args.kwargs == {
+        "world_description": "A foggy harbor.",
+        "world_history": ["The ferry was delayed."],
+        "scene_narrations": ["A bell rings through the fog."],
+        "player_guidance": None,
+    }
+    assert edited.status_code == 200
+    assert edited.json()["data"]["narration"] == "A ship arrives."
+    assert deleted.status_code == 200
+    assert [item["id"] for item in scene.json()["data"]["items"]] == [1]
+
+
+@pytest.mark.parametrize("failure", ["private", "narrator"])
+def test_failed_world_turn_and_replacement_leave_scene_unchanged(character_driven_client, failure):
+    client, _ = character_driven_client
+    world_agent = app.dependency_overrides[get_world_agent_client_factory]()("unused")
+    narrator = app.dependency_overrides[get_narrator_client_factory]()("unused")
+    world_request = {
+        **_CHARACTER_TURN_PAYLOAD,
+        "actor": {"type": "character", "character_id": "world"},
+    }
+    client.post(_SCENES_URL, json={**_CREATE_PAYLOAD, "character_ids": ["world"]})
+    original = client.post(_CHARACTER_TURN_URL, json=world_request).json()["data"]
+    if failure == "private":
+        world_agent.invoke.return_value.result = {"action": "Fog.", "internal": "private"}
+    else:
+        narrator.invoke.side_effect = LLMError("Narrator failed")
+
+    failed_append = client.post(_CHARACTER_TURN_URL, json=world_request)
+    failed_replace = client.post(f"{_CHARACTER_TURN_URL}/2/replace", json=world_request)
+    scene = client.get(_SCENE_URL)
+
+    assert failed_append.status_code == 502
+    assert failed_replace.status_code == 502
+    assert failed_append.json() == failed_replace.json() == {
+        "error": {"code": "llm_error", "message": "LLM request failed"}
+    }
+    assert scene.json()["data"]["items"][1:] == [original]
+
+
+@pytest.mark.parametrize("output", ['{"action":"Fog."', '{"action":"Fog.","internal":"private"}'])
+def test_invalid_world_model_output_returns_502_without_changes(character_driven_client, output):
+    client, _ = character_driven_client
+    world_request = {
+        **_CHARACTER_TURN_PAYLOAD,
+        "actor": {"type": "character", "character_id": "world"},
+    }
+    client.post(_SCENES_URL, json={**_CREATE_PAYLOAD, "character_ids": ["world"]})
+    original = client.post(_CHARACTER_TURN_URL, json=world_request).json()["data"]
+    model = MagicMock()
+    model.ainvoke = AsyncMock(return_value=MagicMock(content=output))
+    app.dependency_overrides[get_world_agent_client_factory] = (
+        lambda: lambda _: WorldAgentClient(model)
+    )
+
+    failed_append = client.post(_CHARACTER_TURN_URL, json=world_request)
+    failed_replace = client.post(f"{_CHARACTER_TURN_URL}/2/replace", json=world_request)
+    scene = client.get(_SCENE_URL)
+
+    assert failed_append.status_code == failed_replace.status_code == 502
+    assert failed_append.json() == failed_replace.json() == {
+        "error": {"code": "llm_error", "message": "LLM request failed"}
+    }
+    assert scene.json()["data"]["items"][1:] == [original]

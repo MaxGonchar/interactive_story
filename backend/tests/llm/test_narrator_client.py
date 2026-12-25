@@ -101,6 +101,30 @@ async def test_system_prompt_requires_narrating_the_turn():
     assert "never output the field labels" in system
 
 
+@pytest.mark.asyncio
+async def test_world_instruction_preserves_existing_narrator_context():
+    client, captured = _client()
+
+    await client.invoke(
+        story_context=["Fact one"],
+        general_scene_guide="Guide",
+        writing_style="Style",
+        scene_narrations=["Opening."],
+        actor_name="World",
+        current_turn='**ACTION:** A deckhand calls, "Ferry!"',
+        is_world_turn=True,
+    )
+
+    system, user = captured[0]
+    assert "* Fact one" in system.content
+    assert "Guide" in system.content
+    assert "Style" in system.content
+    assert "never to World itself" in system.content
+    assert "minor actor named in the turn" in system.content
+    assert "Opening." in user.content
+    assert 'A deckhand calls, "Ferry!"' in user.content
+
+
 # --- response handling ---
 
 @pytest.mark.asyncio

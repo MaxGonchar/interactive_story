@@ -10,12 +10,14 @@ from app.api.dependencies import (
   get_character_agent_client_factory,
   get_memory_agent_client,
   get_narrator_client_factory,
+  get_world_agent_client_factory,
   get_model_registry_service,
   get_scene_llm_client_factory,
   get_summarize_llm_client,
 )
 from app.main import app
 from app.llm.models import LLMCompletion
+from app.llm.world_agent_client import WorldTurnOutput
 from app.models.domain import CharacterTurnOutput, ModelMetadata, ModelRegistry, TokenUsage
 
 _STORY_ID = "test-story-1"
@@ -76,6 +78,15 @@ features: {}
 memory: []
 """
 
+_WORLD_YAML = """\
+name: World
+type: world
+features:
+  description: A foggy harbor.
+memory:
+  - The ferry was delayed.
+"""
+
 
 def _write_seed_data(root: Path) -> None:
     story_dir = root / "stories" / _STORY_ID
@@ -101,6 +112,7 @@ def _write_character_story(root: Path) -> None:
     characters_dir.mkdir()
     (characters_dir / "captain.yaml").write_text(_CAPTAIN_YAML, encoding="utf-8")
     (characters_dir / "navigator.yaml").write_text(_NAVIGATOR_YAML, encoding="utf-8")
+    (characters_dir / "world.yaml").write_text(_WORLD_YAML, encoding="utf-8")
     (story_dir / "scenes").mkdir()
 
 
@@ -182,6 +194,18 @@ def character_driven_client(tmp_path, monkeypatch):
             ),
         )
     )
+    world_agent_client = MagicMock()
+    world_agent_client.invoke = AsyncMock(
+        return_value=LLMCompletion(
+            content='{"action":"A bell rings in the fog."}',
+            model_id="provider-character",
+            provider_model_id="provider-character",
+            provider_created=1700000000,
+            duration_ms=100,
+            usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            result=WorldTurnOutput(action="A bell rings in the fog."),
+        )
+    )
     summarize_client = MagicMock()
     summarize_client.invoke = AsyncMock(
         return_value=LLMCompletion(
@@ -233,6 +257,9 @@ def character_driven_client(tmp_path, monkeypatch):
     )
     app.dependency_overrides[get_character_agent_client_factory] = (
         lambda: lambda _: character_agent_client
+    )
+    app.dependency_overrides[get_world_agent_client_factory] = (
+        lambda: lambda _: world_agent_client
     )
     app.dependency_overrides[get_summarize_llm_client] = lambda: summarize_client
     app.dependency_overrides[get_memory_agent_client] = lambda: memory_client

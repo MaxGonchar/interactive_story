@@ -8,6 +8,7 @@ from app.llm.choice_engine_client import ChoiceEngineClient
 from app.llm.character_agent_client import CharacterAgentClient
 from app.llm.model_factory import CharacterDrivenModelFactory, make_character_driven_model_factory
 from app.llm.narrator_client import NarratorClient
+from app.llm.world_agent_client import WorldAgentClient
 from app.llm.scene_llm_client import SceneLLMClient, SceneLLMClientFactory
 from app.llm.story_engine_client import StoryEngineClient
 from app.llm.venice_ai import VeniceAIChatModel
@@ -26,6 +27,7 @@ from app.services.character_driven_scene_turn_service import (
     CharacterAgentClientFactory,
     CharacterDrivenSceneTurnService,
     NarratorClientFactory,
+    WorldAgentClientFactory,
 )
 from app.llm.memory_agent_client import MemoryAgentClient
 from app.services.character_driven_scene_memory_service import CharacterDrivenSceneMemoryService
@@ -163,8 +165,11 @@ def get_character_driven_scene_creation_service(
     story_repo: StoryRepository = Depends(get_story_repository),
     scene_repo: CharacterDrivenSceneRepository = Depends(get_character_driven_scene_repository),
     model_registry_service: ModelRegistryService = Depends(get_model_registry_service),
+    character_repo: CharacterRepository = Depends(get_character_repository),
 ) -> CharacterDrivenSceneCreationService:
-    return CharacterDrivenSceneCreationService(story_repo, scene_repo, model_registry_service)
+    return CharacterDrivenSceneCreationService(
+        story_repo, scene_repo, model_registry_service, character_repo
+    )
 
 
 def get_character_driven_scene_finish_service(
@@ -216,6 +221,15 @@ def get_character_agent_client_factory(
     return create_client
 
 
+def get_world_agent_client_factory(
+    model_factory: CharacterDrivenModelFactory = Depends(get_character_driven_model_factory),
+) -> WorldAgentClientFactory:
+    def create_client(provider_model_id: str) -> WorldAgentClient:
+        return WorldAgentClient(model_factory(provider_model_id))
+
+    return create_client
+
+
 def get_character_driven_scene_turn_service(
     story_repo: StoryRepository = Depends(get_story_repository),
     scene_repo: SceneRepository = Depends(get_scene_repository),
@@ -229,6 +243,9 @@ def get_character_driven_scene_turn_service(
     character_agent_client_factory: CharacterAgentClientFactory = Depends(
         get_character_agent_client_factory
     ),
+    world_agent_client_factory: WorldAgentClientFactory = Depends(
+        get_world_agent_client_factory
+    ),
 ) -> CharacterDrivenSceneTurnService:
     return CharacterDrivenSceneTurnService(
         story_repo,
@@ -239,6 +256,7 @@ def get_character_driven_scene_turn_service(
         usage_repository,
         narrator_client_factory,
         character_agent_client_factory,
+        world_agent_client_factory,
     )
 
 

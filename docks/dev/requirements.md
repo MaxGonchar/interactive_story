@@ -20,7 +20,9 @@ See [`docks/project/choice_driven_story_play.md`](../project/choice_driven_story
 
 - Character-driven story definitions and character cards are prepared as YAML files outside the application.
 - The user creates a scene by selecting an optional player character, participating characters, context, narrative direction, writing style, opening narration, and character/narrator models. Only one unfinished scene may exist per story.
+- A World card may participate as an NPC but cannot be the player character. A World turn proposes environmental developments and minor-actor actions without choosing established characters' responses.
 - Each scene is a timeline of narrator paragraphs. The player can submit an action or trigger one of the scene's participating characters with optional guidance. A player turn calls the narrator; a character turn calls the character agent and then the narrator.
+- The World agent receives only its description, recorded events, ordered scene narration, and optional guidance. Its output contains only a non-blank action; the narrator uses the usual scene context and attributes minor-actor actions and dialogue to those actors rather than to World.
 - A character agent may omit or return null for any of its internal, action, speech, or tone fields. A character turn is usable only when action or speech contains non-blank text; internal or tone alone is insufficient. Empty and whitespace-only values are treated as absent.
 - When useful, character-agent internal content may include a turn-specific `IMMEDIATE DESIRE` and one or more applicable `CURRENT INTERNAL STATE` dimensions. Unsupported or inapplicable sections and dimensions should be omitted, and `internal` should be omitted when neither type of content is appropriate.
 - The user can replace the latest turn, edit any paragraph's narration, and delete only the latest turn. The opening paragraph can be edited but cannot be replaced or deleted.

@@ -37,6 +37,27 @@ class CharacterAgentContext(BaseModel):
     player_guidance: str | None = None
 
 
+class WorldAgentContext(BaseModel):
+    world_description: str
+    world_history: list[str]
+    current_scene_narration: str
+    player_guidance: str | None = None
+
+
+def build_world_agent_context(
+    world_description: str,
+    world_history: list[str],
+    scene_narrations: list[str],
+    player_guidance: str | None = None,
+) -> WorldAgentContext:
+    return WorldAgentContext(
+        world_description=world_description,
+        world_history=world_history,
+        current_scene_narration="\n\n".join(scene_narrations),
+        player_guidance=player_guidance or None,
+    )
+
+
 def build_character_agent_context(
     character: CharacterCard,
     scene_messages: list[CharacterDrivenMessage],

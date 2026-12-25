@@ -25,6 +25,7 @@ class NarratorClient:
         scene_narrations: list[str],
         actor_name: str,
         current_turn: str,
+        is_world_turn: bool = False,
     ) -> LLMCompletion:
         context = build_narrator_context(
             story_context,
@@ -35,6 +36,7 @@ class NarratorClient:
             current_turn,
         )
         variables = context.model_dump()
+        variables["is_world_turn"] = is_world_turn
         messages = [
             SystemMessage(self._prompt_builder.render("narrator_system.j2", **variables)),
             HumanMessage(self._prompt_builder.render("narrator_user.j2", **variables)),

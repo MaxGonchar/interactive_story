@@ -345,7 +345,7 @@ Create the next character-driven scene. Creation is rejected while the story has
 }
 ```
 
-`user_character_id` is required and may be `null`. `character_ids` defaults to an empty list and must not contain duplicates or the player character. Every referenced character and both model IDs must exist. `context` must contain at least one non-empty string; the guide, style, and opening narration must be non-empty. The opening narration is limited to 4000 characters. The opening item stores both model IDs selected at creation.
+`user_character_id` is required and may be `null`; it cannot refer to a World card. `character_ids` defaults to an empty list and must not contain duplicates or the player character. World may be included as a supporting participant. Every referenced character and both model IDs must exist, and character cards must have valid configuration. `context` must contain at least one non-empty string; the guide, style, and opening narration must be non-empty. The opening narration is limited to 4000 characters. The opening item stores both model IDs selected at creation.
 
 **Response 201**
 
@@ -353,7 +353,7 @@ Create the next character-driven scene. Creation is rejected while the story has
 {"data": {"id": 1, "finished": false}}
 ```
 
-**Errors**: `404 not_found` for a missing story or character; `409 active_scene_exists` if another scene is unfinished; `422 validation_error` for invalid fields or unavailable models.
+**Errors**: `404 not_found` for a missing story or character; `409 active_scene_exists` if another scene is unfinished; `422 validation_error` for invalid fields, World as player, or unavailable models; `500 internal_error` for invalid character-card configuration.
 
 ### GET /api/stories/{story_id}/character-play/scenes/{scene_id}
 
@@ -420,6 +420,8 @@ Submit a player or character turn. A player turn invokes the narrator. A charact
 ```
 
 For a player actor, `action` is required and `guidance` is not accepted. Character actors do not accept `action`; their `guidance` is optional, and an omitted or empty value means no additional direction. Both model IDs are required in either request. A character must be included in the scene's `character_ids`.
+
+When the selected participant is World, its agent receives only its description, accumulated event memory, ordered narration, and optional guidance. It returns exactly one non-blank `action`; extra fields, including `internal`, are rejected. The narrator retains the normal scene context and is instructed to attribute minor-actor actions and dialogue to those actors, not to World. World uses the same item, replacement, and usage contracts as other character turns.
 
 **Response 200**
 
