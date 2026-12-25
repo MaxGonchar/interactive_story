@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.api.dependencies import get_narrator_client_factory, get_world_agent_client_factory
+from app.api.dependencies import (
+    get_memory_agent_client,
+    get_narrator_client_factory,
+    get_world_agent_client_factory,
+)
 from app.exceptions import LLMError
+from app.llm.memory_agent_client import MemoryAgentClient
 from app.llm.world_agent_client import WorldAgentClient
 from app.main import app
 from tests.functional.conftest import _CHARACTER_STORY_ID
@@ -352,6 +358,123 @@ def test_world_is_not_allowed_as_player(character_driven_client):
     assert response.json() == {
         "error": {"code": "validation_error", "message": "World cannot be the player character"}
     }
+
+
+def test_untriggered_world_draft_review_finish_and_later_scene(character_driven_client):
+    client, _ = character_driven_client
+    world_agent = app.dependency_overrides[get_world_agent_client_factory]()("unused")
+    responses = iter(['{"items":[]}', '{"items":["A ferry arrived."]}'])
+    captured = []
+
+    async def invoke(messages):
+        captured.append(messages)
+        return SimpleNamespace(
+            content=next(responses),
+            response_metadata={
+                "provider_model_id": "provider-memory",
+                "provider_created": 1700000000,
+                "duration_ms": 100,
+            },
+            usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+        )
+
+    app.dependency_overrides[get_memory_agent_client] = lambda: MemoryAgentClient(
+        model=SimpleNamespace(ainvoke=invoke)
+    )
+    create_payload = {
+        **_CREATE_PAYLOAD,
+        "character_ids": ["world"],
+        "context": ["PRIVATE_CONTEXT_SENTINEL"],
+        "first_message": "NARRATION_SENTINEL",
+    }
+
+    created = client.post(_SCENES_URL, json=create_payload)
+    player_turn = client.post(
+        _PLAYER_TURN_URL, json={**_PLAYER_TURN_PAYLOAD, "action": "PRIVATE_ACTION_SENTINEL"}
+    )
+    draft_url = f"{_SCENE_URL}/characters/world/memory/draft"
+    empty_draft = client.get(draft_url)
+    draft = client.get(draft_url)
+    missing = client.post(
+        f"{_SCENE_URL}/finish",
+        json={"scene_summary": ["Summary"], "character_memory_updates": {"captain": []}},
+    )
+    extra = client.post(
+        f"{_SCENE_URL}/finish",
+        json={
+            "scene_summary": ["Summary"],
+            "character_memory_updates": {"captain": [], "world": [], "stranger": []},
+        },
+    )
+    updates = {
+        "captain": [],
+        "world": ["The ferry was delayed.", "A ferry arrived.", "A ferry arrived."],
+    }
+    finished = client.post(
+        f"{_SCENE_URL}/finish",
+        json={"scene_summary": ["Summary"], "character_memory_updates": updates},
+    )
+    later_scene = client.post(_SCENES_URL, json=create_payload)
+    later_turn = client.post(
+        f"{_SCENES_URL}/2/turns",
+        json={**_CHARACTER_TURN_PAYLOAD, "actor": {"type": "character", "character_id": "world"}},
+    )
+
+    assert created.status_code == 201
+    assert player_turn.status_code == 200
+    assert empty_draft.json() == {"data": {"character_id": "world", "memory_updates": []}}
+    assert draft.json() == {
+        "data": {"character_id": "world", "memory_updates": ["A ferry arrived."]}
+    }
+    assert empty_draft.status_code == draft.status_code == 200
+    for messages in captured:
+        prompt = "".join(message.content for message in messages)
+        assert "A foggy harbor." in prompt
+        assert "The ferry was delayed." in prompt
+        assert "A ferry arrived." not in prompt
+        assert "NARRATION_SENTINEL" in prompt
+        assert "The lantern swings over the pier." in prompt
+        assert "PRIVATE_CONTEXT_SENTINEL" not in prompt
+        assert "PRIVATE_ACTION_SENTINEL" not in prompt
+    assert missing.status_code == extra.status_code == 422
+    assert finished.status_code == 200
+    assert finished.json() == {"data": {
+        "id": 1, "finished": True, "scene_summary": ["Summary"],
+        "character_memory_updates": updates,
+    }}
+    assert later_scene.status_code == 201
+    assert later_turn.status_code == 200
+    assert world_agent.invoke.await_args.kwargs["world_history"] == [
+        "The ferry was delayed.", "A ferry arrived."
+    ]
+
+
+def test_finish_accepts_empty_world_updates(character_driven_client):
+    client, _ = character_driven_client
+    world_agent = app.dependency_overrides[get_world_agent_client_factory]()("unused")
+    create_payload = {**_CREATE_PAYLOAD, "character_ids": ["world"]}
+    updates = {"captain": [], "world": []}
+
+    created = client.post(_SCENES_URL, json=create_payload)
+    finished = client.post(
+        f"{_SCENE_URL}/finish",
+        json={"scene_summary": ["Summary"], "character_memory_updates": updates},
+    )
+    later_scene = client.post(_SCENES_URL, json=create_payload)
+    later_turn = client.post(
+        f"{_SCENES_URL}/2/turns",
+        json={**_CHARACTER_TURN_PAYLOAD, "actor": {"type": "character", "character_id": "world"}},
+    )
+
+    assert created.status_code == 201
+    assert finished.status_code == 200
+    assert finished.json() == {"data": {
+        "id": 1, "finished": True, "scene_summary": ["Summary"],
+        "character_memory_updates": updates,
+    }}
+    assert later_scene.status_code == 201
+    assert later_turn.status_code == 200
+    assert world_agent.invoke.await_args.kwargs["world_history"] == ["The ferry was delayed."]
 
 
 def test_world_turn_replace_edit_and_delete(character_driven_client):

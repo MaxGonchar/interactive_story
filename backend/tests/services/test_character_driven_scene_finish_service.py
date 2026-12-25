@@ -157,6 +157,57 @@ async def test_finish_rejects_already_finished_scene():
     scene_repo.save_metadata.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "participant_ids,updates",
+    [
+        (["world"], {"hero": []}),
+        ([], {"hero": [], "world": []}),
+    ],
+)
+async def test_finish_rejects_missing_or_extra_world(participant_ids, updates):
+    metadata = make_scene_metadata(
+        story_id=STORY_ID, scene_id=SCENE_ID,
+        character_ids=participant_ids, user_character_id="hero",
+    )
+    service, scene_repo, character_repo = make_service(metadata)
+
+    with pytest.raises(InvalidCharacterMemoryUpdatesError):
+        await service.finish(STORY_ID, SCENE_ID, SUMMARY, updates)
+
+    character_repo.append_memory.assert_not_awaited()
+    scene_repo.save_metadata.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_finish_failure_restores_world_memory_and_scene(tmp_path, monkeypatch):
+    paths = seed_finish_files(tmp_path, monkeypatch)
+    world_path = file_paths.character_file(STORY_ID, "world")
+    world_path.write_bytes(yaml_storage.dump_yaml({
+        "name": "World", "type": "world",
+        "features": {"description": "A harbor."}, "memory": ["Old event."],
+    }))
+    metadata = await yaml_storage.read_yaml(paths["meta"])
+    metadata["character_ids"].append("world")
+    paths["meta"].write_bytes(yaml_storage.dump_yaml(metadata))
+    paths["world"] = world_path
+    original_contents = {path: path.read_bytes() for path in paths.values()}
+
+    async def fail_scene_write(path, data):
+        raise OSError("simulated scene write failure")
+
+    monkeypatch.setattr(scene_repository_module, "atomic_write", fail_scene_write)
+    service = CharacterDrivenSceneFinishService(SceneRepository(), CharacterRepository())
+
+    with pytest.raises(OSError, match="simulated scene write failure"):
+        await service.finish(
+            STORY_ID, SCENE_ID, SUMMARY,
+            {**MEMORY_UPDATES, "world": ["New event."]},
+        )
+
+    assert {path: path.read_bytes() for path in paths.values()} == original_contents
+
+
 # --- write rollback ---
 
 
