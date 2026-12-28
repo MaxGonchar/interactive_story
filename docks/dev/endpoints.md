@@ -104,12 +104,13 @@ List the characters available in a story.
 ```json
 {
     "data": [
-        {"id": "captain", "name": "The Captain", "type": "character"}
+        {"id": "captain", "name": "The Captain", "type": "character"},
+        {"id": "world", "name": "The World", "type": "world"}
     ]
 }
 ```
 
-Invalid or missing character-card types, malformed World descriptions, and duplicate World cards are reported as `500 internal_error` configuration failures.
+Every character-list item has a `type` discriminator: `character` or `world`. Cards must explicitly declare one of these values; World cards also require a non-blank `features.description`. The list operation validates the story's cards and rejects more than one World card. Missing or invalid types, invalid World descriptions, and duplicate World cards are reported as `500 internal_error` configuration failures.
 
 ### GET /api/models
 
@@ -345,7 +346,7 @@ Create the next character-driven scene. Creation is rejected while the story has
 }
 ```
 
-`user_character_id` is required and may be `null`; it cannot refer to a World card. `character_ids` defaults to an empty list and must not contain duplicates or the player character. World may be included as a supporting participant. Every referenced character and both model IDs must exist, and character cards must have valid configuration. `context` must contain at least one non-empty string; the guide, style, and opening narration must be non-empty. The opening narration is limited to 4000 characters. The opening item stores both model IDs selected at creation.
+`user_character_id` is required and may be `null`; it cannot refer to a World card. `character_ids` defaults to an empty list and must not contain duplicates or the player character. World may be included as a supporting participant. Every referenced character and both model IDs must exist, and referenced character cards must have valid configuration. `context` must contain at least one non-empty string; the guide, style, and opening narration must be non-empty. The opening narration is limited to 4000 characters. The opening item stores both model IDs selected at creation.
 
 **Response 201**
 
@@ -423,6 +424,8 @@ For a player actor, `action` is required and `guidance` is not accepted. Charact
 
 When the selected participant is World, its agent receives only its description, accumulated event memory, ordered narration, and optional guidance. It returns exactly one non-blank `action`; extra fields, including `internal`, are rejected. The narrator retains the normal scene context and is instructed to attribute minor-actor actions and dialogue to those actors, not to World. World uses the same item, replacement, and usage contracts as other character turns.
 
+World is represented in the request and response with the ordinary character actor shape, for example `{"type": "character", "character_id": "world"}`; there is no separate World actor type. The actor must identify a participating supporting character. World cannot be selected as `user_character_id`, including when submitting or replacing a turn in an existing scene.
+
 **Response 200**
 
 ```json
@@ -447,7 +450,7 @@ The character agent may omit any of its `internal`, `action`, `speech`, and `ton
 
 ### POST /api/stories/{story_id}/character-play/scenes/{scene_id}/turns/{item_id}/replace
 
-Replace the latest turn using the same player or character request body as turn submission. The opening item and non-latest items cannot be replaced. The replacement keeps the existing item ID and is saved only after all required model calls succeed; on failure the original item remains unchanged.
+Replace the latest turn using the same player or character request body as turn submission. The opening item and non-latest items cannot be replaced. The replacement keeps the existing item ID and is saved only after all required model calls succeed; on failure the original item remains unchanged. Replacing a World turn invokes the World agent and narrator again using the history before that item.
 
 **Response 200** returns the replaced item using the same shape as a scene-detail item.
 
@@ -495,7 +498,7 @@ The response has `Cache-Control: no-store`. **Errors**: `404 not_found`; `409 sc
 
 ### GET /api/stories/{story_id}/character-play/scenes/{scene_id}/characters/{character_id}/memory/draft
 
-Generate a fresh memory-update draft for one participating character, including the player character when assigned and World even if it was never triggered. A World draft uses only its description, recorded events, and ordered scene narration; it excludes turn inputs, internal fields, scene context, and scene summaries. Draft generation does not update the character file and uses the configured `SUMMARY_MODEL`. An empty `memory_updates` list is valid.
+Generate a fresh memory-update draft for one participating character, including the player character when assigned and World even if it was never triggered. An ordinary character draft uses that character's experience and private thoughts under the character-memory rules. A World draft uses only its description, recorded events, and ordered scene narration; it excludes turn inputs, internal fields, scene context, and scene summaries. Draft generation does not update the character file and uses the configured `SUMMARY_MODEL`. An empty `memory_updates` list is valid.
 
 **Response 200**
 
@@ -521,12 +524,13 @@ Save the reviewed summary and memory updates, then mark the scene finished.
     "scene_summary": ["The crew uncovered a betrayal."],
     "character_memory_updates": {
         "captain": ["The navigator warned her about the harbor master."],
-        "navigator": []
+        "navigator": [],
+        "world": []
     }
 }
 ```
 
-`scene_summary` must contain 1–100 non-empty strings. `character_memory_updates` must contain exactly one key for every scene participant, including the player character if assigned and World if participating; each list may be empty. New memory entries are appended to character files, skipping entries already present or repeated in the submitted list.
+`scene_summary` must contain 1–100 non-empty strings. `character_memory_updates` must contain exactly one key for every scene participant, including the player character if assigned and World if participating; each list may be empty. New memory entries are appended to character files, skipping entries already present or repeated in the submitted list. This example includes World; omit its key when World is not a participant. The response echoes the submitted map.
 
 **Response 200**
 
@@ -538,7 +542,8 @@ Save the reviewed summary and memory updates, then mark the scene finished.
         "scene_summary": ["The crew uncovered a betrayal."],
         "character_memory_updates": {
             "captain": ["The navigator warned her about the harbor master."],
-            "navigator": []
+            "navigator": [],
+            "world": []
         }
     }
 }

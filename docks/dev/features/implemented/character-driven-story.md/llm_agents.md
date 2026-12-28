@@ -108,13 +108,15 @@ Actor: {{ actor_name }}
 
 **current_scene_context**: concatenation of all narration fields from the current scene, in scene order.
 **actor_name**: the name of the character taking the turn: the player-controlled character for a player turn or the selected NPC for a character turn. Use `Player` if no player character is assigned.
-**current_turn**: the turn content. For a player turn, include the player's submitted action, dialogue, or reaction. For a character turn, include the character agent's output exactly as returned (INTERNAL, ACTION, SPEECH, and TONE); it is stored and passed on unparsed, and the narrator prompt tells the narrator to ignore INTERNAL.
+**current_turn**: for a player turn, the player's submitted action. For an ordinary character turn, the validated structured fields are rendered as labeled `INTERNAL`, `ACTION`, `SPEECH`, and `TONE` values; only supplied fields are included. The narrator is instructed not to reveal `INTERNAL`. For a World turn, the World agent supplies only `ACTION`.
 
 The complete scene history and current turn are sent together as one user message on every narrator call; the narrator does not receive a multi-message chat history.
 
+For a World turn, the narrator receives the same scene context and configuration as on other character turns. An additional instruction treats World as an agent label, not a character in the scene: attribute environmental developments to the environment and any minor-actor action or dialogue to the named actor, never to World, and do not invent established characters' responses.
+
 ## Character Memory Agent
 
-Generate proposed new memories for one participating character after a scene is complete. Run this agent separately for each character participating in the scene, including the player character when one is assigned. It uses the configured `SUMMARY_MODEL`. The target character is assumed to have participated in the scene.
+Generate proposed new memories for one participating ordinary character after a scene is complete. Run this agent separately for each `type: character` participant, including the player character when one is assigned. World uses the separate World Event-Memory Agent below. Both use the configured `SUMMARY_MODEL`.
 
 ### System Prompt
 
@@ -162,6 +164,41 @@ Return a JSON object with one field, `items`, containing an array of memory stri
 **completed_scene**: the full scene transcript in chronological order. Include each turn's actor and supplied action or character-agent output, together with the narrator's resulting paragraph, so the agent can distinguish each character's own experience from the overall scene events. A player turn with no player character is labelled `Player`; the opening paragraph has no actor.
 
 The returned `items` are proposed additions only. The player can review and edit them before approved entries are appended to the character's existing memory.
+
+## World Agent
+
+World is an optional supporting participant and cannot be the player character. It does not have a separate actor shape in the API: a World turn uses `actor: {"type": "character", "character_id": "<world-card-id>"}`.
+
+### System Prompt Contract
+
+The World agent proposes an environmental development or minor-actor action while preserving the agency of the player and established characters. It receives only:
+
+- the World card's `features.description`;
+- the World card's root `memory` list as recorded event history;
+- ordered narration paragraphs from the active scene; and
+- optional turn-specific guidance.
+
+It does not receive raw turn inputs, structured character-private fields, scene context, or scene summaries. It returns a JSON object with exactly one field, `action`, containing a non-blank string. Extra fields, including `internal`, invalid output, and a blank action fail the turn. World event history is separate from ordinary character memory.
+
+### User Message
+
+```markdown
+CURRENT SCENE
+{{ current_scene_narration }}
+
+{% if player_guidance %}
+PLAYER GUIDANCE
+{{ player_guidance }}
+{% endif %}
+```
+
+The action is passed to the normal narrator along with the usual scene configuration and context. The API renders it in `character_action` as a labeled action; the scene item is saved only after both World generation and narration succeed. Replacing a World turn runs both agents again against the scene history before the replaced item.
+
+## World Event-Memory Agent
+
+The World memory agent proposes new durable events from the completed scene narration. It receives the World description, its existing root `memory` event list, and the concatenated ordered narration paragraphs only. It does not receive turn inputs, internal/private fields, scene context, or the scene summary. It returns `{"items": ["..."]}`; an empty list is valid.
+
+The World memory draft uses the existing per-participant memory-draft endpoint and is not saved by the draft request. World can receive a draft even if it did not take a turn. At finish, the user submits the reviewed list along with memory updates for every scene participant; approved, non-duplicate World events are appended to the root `memory` list. Entries have no source/provenance metadata, and the first implementation has no separate World registry or event store.
 
 ## Scene Summary
 

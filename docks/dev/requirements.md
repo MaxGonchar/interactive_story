@@ -20,16 +20,18 @@ See [`docks/project/choice_driven_story_play.md`](../project/choice_driven_story
 
 - Character-driven story definitions and character cards are prepared as YAML files outside the application.
 - The user creates a scene by selecting an optional player character, participating characters, context, narrative direction, writing style, opening narration, and character/narrator models. Only one unfinished scene may exist per story.
-- A World card may participate as an NPC but cannot be the player character. A World turn proposes environmental developments and minor-actor actions without choosing established characters' responses.
+- World participation is optional. A story may have at most one World card, and World may participate only as a supporting character, never as the player character. A World turn proposes environmental developments or minor-actor actions; it does not choose established characters' responses.
 - Each scene is a timeline of narrator paragraphs. The player can submit an action or trigger one of the scene's participating characters with optional guidance. A player turn calls the narrator; a character turn calls the character agent and then the narrator.
-- The World agent receives only its description, recorded events, ordered scene narration, and optional guidance. Its output contains only a non-blank action; the narrator uses the usual scene context and attributes minor-actor actions and dialogue to those actors rather than to World.
+- The World agent receives only its description, its recorded event history, ordered scene narration, and optional guidance. Its output contains only a non-blank action; the narrator also receives the normal scene context and attributes minor-actor actions and dialogue to those actors rather than to World.
 - A character agent may omit or return null for any of its internal, action, speech, or tone fields. A character turn is usable only when action or speech contains non-blank text; internal or tone alone is insufficient. Empty and whitespace-only values are treated as absent.
 - When useful, character-agent internal content may include a turn-specific `IMMEDIATE DESIRE` and one or more applicable `CURRENT INTERNAL STATE` dimensions. Unsupported or inapplicable sections and dimensions should be omitted, and `internal` should be omitted when neither type of content is appropriate.
 - The user can replace the latest turn, edit any paragraph's narration, and delete only the latest turn. The opening paragraph can be edited but cannot be replaced or deleted.
 - The user can generate unsaved summary and character-memory drafts, edit them in the client, and finish the scene by submitting the reviewed summary and one memory-update list per participant. Finishing appends new, non-duplicate memory entries and marks the scene finished.
 - A participating World can receive an event-memory draft even without a World turn. Its draft uses only the World description, existing event history, and ordered scene narration; raw inputs, internal fields, scene context, and summaries are excluded. An empty World update is valid at finish.
+- World event history is stored separately from scene narration in the World card's root `memory` list. It is not ordinary character memory and is not included in other characters' agent context.
 - Finished scenes remain readable but do not accept turns, edits, deletes, or drafts. A later scene can use the accumulated character memories.
 - A character's own prior internal thoughts inform that character's future turns and memory generation. They are never narrated or included in another character's context. The API continues to return internal thoughts embedded within the existing `character_action` string, not as a separate field; narration remains available to all character and memory contexts.
+- A World card requires an explicit `type: world` discriminator and a non-blank `features.description`; ordinary cards require `type: character`. Missing or unknown card types are configuration errors, not inferred from card contents.
 
 ### Reference data
 
@@ -75,6 +77,8 @@ These are target limits for a local environment, excluding frontend rendering an
 
 - **Story**: a narrative with a title, story type, and progression. Scene-based stories contain ordered scenes; choice-driven stories contain ordered steps.
 - **Character**: a story character definition that can be assigned to a scene.
+- **World**: an optional, participant-only card that proposes environmental developments or minor-actor actions. Its event history is stored in its own root `memory` list and is separate from ordinary character memory.
+- **World event history**: durable event strings accumulated in the World card's `memory` list and used only by the World agent and its event-memory draft agent.
 - **Scene**: a playable episode in a scene-based or character-driven story, with context, writing guidance, participating characters, and an active or finished status.
 - **Message**: a user or assistant entry in a scene's ordered conversation.
 - **Story item**: a character-driven scene entry containing the turn input or character action, narrator paragraph, and model metadata.
