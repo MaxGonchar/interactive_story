@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeCharacter } from '../tests/factories'
 import TurnComposer from './TurnComposer'
 
 const models = [
@@ -60,6 +61,22 @@ describe('TurnComposer', () => {
     expect(screen.getByRole('button', { name: 'Trigger' })).toBeEnabled()
     expect(screen.getByLabelText('Character LLM')).toBeEnabled()
     expect(screen.getByLabelText('Guidance')).toBeInTheDocument()
+  })
+
+  it('offers World as an actor with optional guidance and the character model', async () => {
+    const { onActorChange, onSubmit } = renderComposer({
+      actor: 'world',
+      characters: [makeCharacter({ id: 'world', name: 'World', type: 'world' })],
+    })
+
+    expect(screen.getByRole('option', { name: 'World' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Guidance')).toHaveValue('')
+    expect(screen.getByLabelText('Character LLM')).toBeEnabled()
+    await userEvent.selectOptions(screen.getByLabelText('Actor'), 'world')
+    await userEvent.click(screen.getByRole('button', { name: 'Trigger' }))
+
+    expect(onActorChange).toHaveBeenCalledWith('world')
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 
   it('reports actor, text and model changes', async () => {
