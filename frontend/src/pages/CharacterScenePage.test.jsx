@@ -44,6 +44,23 @@ function renderPage() {
   )
 }
 
+function mockWorldScene(items = [makeCharacterSceneItem({ id: 'opening', narration: 'Opening.' })]) {
+  getCharacters.mockResolvedValue({
+    data: [
+      makeCharacter({ id: 'hero', name: 'Hero', type: 'character' }),
+      makeCharacter({ id: 'world', name: 'World', type: 'world' }),
+    ],
+  })
+  const scene = makeCharacterScene({
+    id: 'scene-1',
+    user_character_id: 'hero',
+    character_ids: ['world'],
+    items,
+  })
+  getCharacterScene.mockResolvedValue({ data: scene })
+  return scene
+}
+
 describe('CharacterScenePage', () => {
   const scrollIntoView = vi.fn()
 
@@ -220,6 +237,34 @@ describe('CharacterScenePage', () => {
     expect(screen.getByLabelText('Character LLM')).toHaveValue('model-b')
   })
 
+  it.each(['', 'A storm approaches'])(
+    'triggers World with guidance %j using the selected models',
+    async (guidance) => {
+      const user = userEvent.setup()
+      mockWorldScene()
+      submitCharacterTurn.mockResolvedValue({
+        data: makeCharacterSceneItem({ narration: 'The wind rises.' }),
+      })
+      renderPage()
+      await screen.findByText('Opening.')
+
+      await user.selectOptions(screen.getByLabelText('Actor'), 'world')
+      await user.selectOptions(screen.getByLabelText('Character LLM'), 'model-b')
+      await user.selectOptions(screen.getByLabelText('LLM'), 'model-b')
+      if (guidance) await user.type(screen.getByLabelText('Guidance'), guidance)
+      await user.click(screen.getByRole('button', { name: 'Trigger' }))
+
+      expect(submitCharacterTurn).toHaveBeenCalledWith('story-1', 'scene-1', {
+        actor: { type: 'character', character_id: 'world' },
+        guidance,
+        character_model_id: 'model-b',
+        narrator_model_id: 'model-b',
+      })
+      expect(await screen.findByText('The wind rises.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Actor')).toHaveValue('player')
+    }
+  )
+
   it('keeps the inputs and shows an error when the turn fails', async () => {
     submitCharacterTurn.mockRejectedValue(new Error('LLM failed'))
     renderPage()
@@ -337,6 +382,55 @@ describe('CharacterScenePage', () => {
   })
 
   // --- retry a turn ---
+
+  it('reloads and retries a World turn, then allows editing and deleting it', async () => {
+    const user = userEvent.setup()
+    const opening = makeCharacterSceneItem({ id: 'opening', narration: 'Opening.' })
+    const last = makeCharacterSceneItem({
+      id: 'world-turn',
+      actor: { type: 'character', character_id: 'world' },
+      input: { guidance: 'Wind rises' },
+      narration: 'A storm gathers.',
+      llm_data: { character_model_id: 'model-b', narrator_model_id: 'model-a' },
+    })
+    const scene = mockWorldScene([opening, last])
+    const replacement = { ...last, narration: 'Rain falls.' }
+    replaceCharacterTurn.mockResolvedValue({ data: replacement })
+    editCharacterSceneItem.mockResolvedValue({
+      data: { ...replacement, narration: 'Heavy rain falls.' },
+    })
+    deleteCharacterSceneItem.mockResolvedValue({ data: { success: true } })
+    const page = renderPage()
+    await screen.findByText('A storm gathers.')
+
+    page.unmount()
+    getCharacterScene.mockResolvedValue({ data: scene })
+    renderPage()
+    await screen.findByText('A storm gathers.')
+    await user.click(screen.getByRole('button', { name: 'Retry paragraph' }))
+    expect(screen.getByLabelText('Actor')).toHaveValue('world')
+    expect(screen.getByLabelText('Guidance')).toHaveValue('Wind rises')
+    expect(screen.getByLabelText('Character LLM')).toHaveValue('model-b')
+    await user.click(screen.getByRole('button', { name: 'Replace last paragraph' }))
+
+    expect(replaceCharacterTurn).toHaveBeenCalledWith('story-1', 'scene-1', 'world-turn', {
+      actor: { type: 'character', character_id: 'world' },
+      guidance: 'Wind rises',
+      character_model_id: 'model-b',
+      narrator_model_id: 'model-a',
+    })
+    await screen.findByText('Rain falls.')
+    await user.click(within(screen.getAllByRole('article')[1]).getByRole('button', { name: 'Edit paragraph' }))
+    await user.clear(screen.getByRole('textbox', { name: 'Edit paragraph' }))
+    await user.type(screen.getByRole('textbox', { name: 'Edit paragraph' }), 'Heavy rain falls.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(editCharacterSceneItem).toHaveBeenCalledWith('story-1', 'scene-1', 'world-turn', 'Heavy rain falls.')
+    await screen.findByText('Heavy rain falls.')
+    await user.click(screen.getByRole('button', { name: 'Delete paragraph' }))
+    expect(deleteCharacterSceneItem).toHaveBeenCalledWith('story-1', 'scene-1', 'world-turn')
+    expect(screen.queryByText('Heavy rain falls.')).not.toBeInTheDocument()
+    expect(screen.getByText('Opening.')).toBeInTheDocument()
+  })
 
   it('stages the last player turn and restores the prior draft when canceled', async () => {
     const opening = makeCharacterSceneItem({
@@ -549,6 +643,32 @@ describe('CharacterScenePage', () => {
         guard: ['Memory for guard'],
       }
     )
+    expect(await screen.findByText('Story page reached')).toBeInTheDocument()
+  })
+
+  it('finishes with a reviewed empty World event draft', async () => {
+    const user = userEvent.setup()
+    mockWorldScene()
+    getCharacterSceneSummaryDraft.mockResolvedValue({ data: { summary: ['Scene summary'] } })
+    getCharacterMemoryDraft.mockImplementation(async (_storyId, _sceneId, characterId) => ({
+      data: { character_id: characterId, memory_updates: characterId === 'world' ? [] : ['Hero memory'] },
+    }))
+    finishCharacterScene.mockResolvedValue({ data: { finished: true } })
+    renderPage()
+    await screen.findByText('Opening.')
+
+    await user.click(screen.getByRole('button', { name: 'Finish' }))
+    await user.click(screen.getByRole('button', { name: 'Generate all' }))
+    await screen.findByRole('tab', { name: /World.*Generated/ })
+    await user.click(screen.getByRole('tab', { name: /World/ }))
+    expect(screen.getByRole('textbox', { name: 'World editor' })).toHaveValue('- ')
+    expect(getCharacterMemoryDraft).toHaveBeenCalledWith('story-1', 'scene-1', 'world')
+    await user.click(screen.getByRole('button', { name: 'Finish scene' }))
+
+    expect(finishCharacterScene).toHaveBeenCalledWith('story-1', 'scene-1', ['Scene summary'], {
+      hero: ['Hero memory'],
+      world: [],
+    })
     expect(await screen.findByText('Story page reached')).toBeInTheDocument()
   })
 

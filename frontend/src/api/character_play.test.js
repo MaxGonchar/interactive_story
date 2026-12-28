@@ -165,4 +165,60 @@ describe('api/character_play', () => {
 
     await expect(endpoint.call()).rejects.toThrow('Request failed')
   })
+
+  it.each([undefined, 'A storm approaches'])(
+    'sends a World turn with optional guidance %j',
+    async (guidance) => {
+      vi.stubGlobal('fetch', mockFetchOk(responseData))
+      const payload = {
+        actor: { type: 'character', character_id: 'world' },
+        ...(guidance === undefined ? {} : { guidance }),
+        character_model_id: 'character-model',
+        narrator_model_id: 'narrator-model',
+      }
+
+      await submitCharacterTurn('story-1', 'scene-1', payload)
+      await replaceCharacterTurn('story-1', 'scene-1', 'item-2', payload)
+
+      const options = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+      expect(fetch).toHaveBeenNthCalledWith(
+        1, `${BASE_URL}/api/stories/story-1/character-play/scenes/scene-1/turns`, options
+      )
+      expect(fetch).toHaveBeenNthCalledWith(
+        2, `${BASE_URL}/api/stories/story-1/character-play/scenes/scene-1/turns/item-2/replace`, options
+      )
+    }
+  )
+
+  it('requests World memory and submits its empty event list at finish', async () => {
+    vi.stubGlobal('fetch', mockFetchOk(responseData))
+
+    await getCharacterMemoryDraft('story-1', 'scene-1', 'world')
+    await finishCharacterScene('story-1', 'scene-1', ['Summary'], {
+      navigator: ['Memory'],
+      world: [],
+    })
+
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      `${BASE_URL}/api/stories/story-1/character-play/scenes/scene-1/characters/world/memory/draft`,
+      undefined
+    )
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      `${BASE_URL}/api/stories/story-1/character-play/scenes/scene-1/finish`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scene_summary: ['Summary'],
+          character_memory_updates: { navigator: ['Memory'], world: [] },
+        }),
+      }
+    )
+  })
 })

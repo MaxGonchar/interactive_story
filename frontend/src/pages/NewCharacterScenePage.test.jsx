@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -171,6 +171,39 @@ describe('NewCharacterScenePage', () => {
     await user.selectOptions(screen.getByLabelText('Player'), 'Navigator')
 
     expect(screen.getByRole('checkbox', { name: 'Navigator' })).not.toBeChecked()
+  })
+
+  it.each([
+    ['Hero', 'hero'],
+    ['Narrator', null],
+  ])('allows World as a participant with %s as player', async (player, playerId) => {
+    const user = userEvent.setup()
+    getCharacters.mockResolvedValue({
+      data: [...characters, makeCharacter({ id: 'world', name: 'World', type: 'world' })],
+    })
+    createCharacterScene.mockResolvedValue({ data: { id: 42 } })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'New Character-Driven Scene' })
+    const playerSelect = screen.getByLabelText('Player')
+    expect(within(playerSelect).queryByRole('option', { name: 'World' })).not.toBeInTheDocument()
+    expect(within(playerSelect).getByRole('option', { name: 'Hero' })).toBeInTheDocument()
+    expect(within(playerSelect).getByRole('option', { name: 'Narrator' })).toBeInTheDocument()
+    await fillForm(user, { player })
+    await user.click(screen.getByRole('checkbox', { name: 'World' }))
+    await user.click(screen.getByRole('button', { name: 'Create scene' }))
+
+    expect(createCharacterScene).toHaveBeenCalledWith(storyId, {
+      user_character_id: playerId,
+      character_ids: ['world'],
+      context: ['The party reaches the harbor.'],
+      general_scene_guide: 'Raise the tension.',
+      writing_style: 'Cinematic prose.',
+      first_message: 'A bell rings through the fog.',
+      character_model_id: 'model-a',
+      narrator_model_id: 'model-a',
+    })
+    expect(await screen.findByText('Created scene')).toBeInTheDocument()
   })
 
   it('shows validation messages and blocks submission for required fields', async () => {

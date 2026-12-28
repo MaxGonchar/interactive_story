@@ -170,7 +170,7 @@ function NewCharacterScenePage() {
             <CharacterSelect
               id="playerCharacter"
               label="Player"
-              characters={characters}
+              characters={characters.filter((character) => character.type !== 'world')}
               value={playerCharacterId}
               onChange={handlePlayerChange}
               includeNarrator

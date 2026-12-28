@@ -6,6 +6,7 @@ import {
   getCharacterMemoryDraft,
   getCharacterSceneSummaryDraft,
 } from '../api/character_play'
+import { makeCharacter } from '../tests/factories'
 
 vi.mock('../api/character_play')
 
@@ -190,6 +191,29 @@ describe('CharacterFinishModal', () => {
     expect(onSubmit).toHaveBeenCalledWith({
       sceneSummary: ['Sum'],
       characterMemoryUpdates: { mora: ['mem mora'], guard: ['mem guard'] },
+    })
+  })
+
+  it('reviews an empty generated World event list and includes it in the finish payload', async () => {
+    const participants = [
+      makeCharacter({ id: 'mora', name: 'Captain Mora', type: 'character' }),
+      makeCharacter({ id: 'world', name: 'World', type: 'world' }),
+    ]
+    getCharacterSceneSummaryDraft.mockResolvedValue({ data: { summary: ['Sum'] } })
+    getCharacterMemoryDraft.mockImplementation(async (_s, _sc, id) => ({
+      data: { character_id: id, memory_updates: id === 'world' ? [] : ['Mora memory'] },
+    }))
+    const { user, onSubmit } = setup({ participants })
+
+    await user.click(screen.getByRole('button', { name: 'Generate all' }))
+    await waitFor(() => expect(tab('World')).toHaveTextContent('Generated'))
+    await user.click(tab('World'))
+    expect(screen.getByRole('textbox', { name: 'World editor' })).toHaveValue('- ')
+    await user.click(screen.getByRole('button', { name: 'Finish scene' }))
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      sceneSummary: ['Sum'],
+      characterMemoryUpdates: { mora: ['Mora memory'], world: [] },
     })
   })
 
