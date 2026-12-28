@@ -1,14 +1,14 @@
 # Character-Driven Story Algorithms
 
-This document defines the algorithms needed for character-driven story play. It describes proposed behavior for the feature; it does not change documentation of currently implemented story types.
+This document describes the implemented character-driven story algorithms.
 
 ## 1. Create a Scene
 
-Validate the player character (which may be absent, shown as the `Narrator` option), NPC participants (no duplicates, none equal to the player character), required scene inputs, and selected agent models. Reject creation while another scene is active. Initialize the scene with its opening narrator paragraph; that item's `llm_data` stores the two models selected at creation.
+Validate the optional player character, supporting participants (no duplicates, none equal to the player character), required scene inputs, and selected agent models. World may be a supporting participant but cannot be the player. Character cards require an explicit `type: character` or `type: world`; World also requires a non-blank `features.description`, and the character-list operation rejects stories with more than one World card. Reject creation while another scene is active. Initialize the scene with its opening narrator paragraph; that item's `llm_data` stores the two models selected at creation.
 
 ## 2. Build Agent Context
 
-The character agent receives the character's profile (the `features` field only), its accumulated memories (the root-level `memory` field), the narration of the current scene, and optional player guidance. The narrator receives the scene's `context` as story context, the scene configuration, the narration of the current scene, and the current turn, all in one user message. The character agent's output is passed to the narrator and stored as returned, without parsing.
+An ordinary character agent receives the character's profile (`features` only), its accumulated memories (root-level `memory`), the narration of the current scene, and optional guidance. A World agent instead receives only `features.description`, its root `memory` event history, ordered narration, and optional guidance; it does not receive turn inputs, internal fields, scene context, or summaries. The narrator receives the scene's `context` as story context, scene configuration, ordered narration, and the current turn in one user message. Structured character output is parsed and validated before the narrator receives the available fields; private `internal` is never narrated.
 
 ## 3. Process a Player Turn
 
@@ -16,7 +16,9 @@ Pass the player's action, dialogue, or reaction to the narrator, then store the 
 
 ## 4. Process a Character Turn
 
-Generate an action for the selected NPC using its profile, memory, scene context, and optional player guidance. Pass that action to the narrator, then store the action, guidance, and resulting paragraph as one turn.
+For an ordinary character participant, generate a structured turn using its profile, memories, current scene context, and optional guidance. Require non-blank `action` or `speech`; pass the supplied public fields and private `internal` as narrator context, with instructions not to reveal the private field. Store the generated fields, guidance, and resulting paragraph as one turn.
+
+For World, generate one non-blank `action` from its description, recorded events, ordered scene narration, and optional guidance; reject extra output fields. Call the normal narrator with this action and the usual scene context, plus the World-specific instruction to attribute minor-actor actions and dialogue to those actors rather than to World. World does not choose established characters' responses. The API represents World as a character actor identified by its card ID.
 
 ## 5. Handle Generation Failure and Retry
 
@@ -36,7 +38,7 @@ Replace the latest turn using its restored input as a starting point, allowing t
 
 ## 9. Finish a Scene
 
-Generate a scene summary and a memory update for each participating character (including the player character, if assigned), allow review and edits, then persist the approved results and mark the scene finished. Persistence validates everything first, writes each character's memory, and writes the scene metadata last; if a write fails, the previous memories are restored. Generation uses the configured `SUMMARY_MODEL`.
+Generate a scene summary and a memory update for each participant (including the player character, if assigned), allow review and edits, then persist the approved results and mark the scene finished. An ordinary character's memory draft follows that character's experience and private-thought rules. A World event-memory draft is available even if World took no turn and uses only its description, existing event history, and ordered scene narration; it excludes turn inputs, private fields, context, and summaries. Drafts are unsaved, and an empty World update is valid. Finish requires exactly one update list for every participant; it appends non-duplicate updates to each card's root `memory`, writes scene metadata last, and restores prior memories if a write fails. Generation uses the configured `SUMMARY_MODEL`.
 
 ## 10. Create the Next Scene
 
@@ -54,11 +56,15 @@ flowchart TD
 
 	D --> E{Player chooses operation}
 	E -->|Player turn| F[Submit player action]
-	E -->|Character turn| G[Select participating NPC and optional guidance]
+	E -->|Character turn| G[Select participating character and optional guidance]
+	G -->|Ordinary character| I[Generate structured character turn]
+	G -->|World| W[Generate World action from description, event history, narration, guidance]
 	F --> H[Generate narrator paragraph]
-	G --> I[Generate character action, then narrator paragraph]
+	I --> X[Generate narrator paragraph without private thoughts]
+	W --> Y[Generate narrator paragraph with World attribution rule]
 	H --> J[Save completed turn]
-	I --> J
+	X --> J
+	Y --> J
 	J --> K{Continue, correct, or finish?}
 
 	K -->|Continue| D
@@ -85,13 +91,22 @@ flowchart TD
     D -->|No| E[Persist nothing; keep input for whole-turn retry]
     D -->|Yes| M[Generated paragraph is ready]
 
-    B -->|No| F[Generate NPC action from profile memory scene context and guidance]
-    F --> G{Character action succeeds?}
-    G -->|No| H[Persist nothing; keep input for whole-turn retry]
-    G -->|Yes| I[Generate narration from scene context and NPC action]
+    B -->|No| F{Ordinary character or World?}
+    F -->|Ordinary character| G[Generate structured character turn]
+    G --> H{Character action succeeds?}
+    H -->|No| E
+    H -->|Yes| I[Generate narration from scene context and public action]
     I --> J{Narration succeeds?}
-    J -->|No| K[Discard NPC action; persist nothing; keep input for whole-turn retry]
+    J -->|No| K[Discard generated output; persist nothing; retry whole turn]
     J -->|Yes| M
+
+    F -->|World| W[Generate one action from description, event history, narration, guidance]
+    W --> X{World action succeeds?}
+    X -->|No| E
+    X -->|Yes| Y[Generate narration with World attribution instruction]
+    Y --> Z{Narration succeeds?}
+    Z -->|No| K
+    Z -->|Yes| M
 
     M --> N{New turn or regeneration?}
     N -->|New turn| O[Append completed turn]

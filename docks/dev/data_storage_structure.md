@@ -98,9 +98,26 @@ name: "The World"
 type: "world"
 features:
   description: "A living realm shaped by ancient magic."
-  history: "The northern kingdoms have been at war for centuries."
-memory: []
+memory:
+  - "The northern kingdoms have been at war for centuries."
+  - "A bell tower collapsed into the eastern harbor."
 ```
+
+For World, the root-level `memory` list is its event history. It is not a `features.history` value: the World agent and World event-memory draft read `features.description` and root `memory`, and finish appends approved, non-duplicate event strings to that list. A World draft may be requested even if World did not take a turn in the scene.
+
+The character-list API validates the story's cards, including requiring at most one World card. Card type/description errors and multiple World cards are configuration errors; the application does not guess a type or merge card data.
+
+#### Manual migration for existing cards
+
+The application does not migrate cards automatically. Before using the current character-driven flow:
+
+1. Back up the story's `characters/` directory.
+2. Add `type: character` to each existing ordinary card that has no `type`.
+3. If the story should have a World, choose or create exactly one card, set `type: world`, and add a non-blank `features.description`.
+4. Put the World event history in that card's root `memory` list as strings. If events currently live in another hand-authored field such as `features.history`, review and move the intended event entries manually; that field is not read as World history.
+5. Confirm all other cards use `type: character`, no second World card exists, and the World card has a valid description. Then reload the story's character list to have its card configuration validated.
+
+There is no World registry or separate event store in this implementation. Event entries are plain strings without scene IDs, timestamps, actor/source attribution, or provenance metadata, and the application provides no automatic conversion or audit trail.
 
 ### Scene metadata
 
@@ -198,9 +215,9 @@ An entry has an integer `id`, nullable `input`, a `narration` string, and requir
 
 A player turn invokes the narrator; a character turn invokes the character agent and then the narrator. The repository writes a single complete item only after all required model calls succeed. Editing changes only `narration`; replacing the latest turn keeps its ID; deleting removes only the last item and never the opening item. Remaining IDs are not renumbered, and a later item uses one more than the maximum ID that remains, so a deleted highest ID can be reused.
 
-World is allowed only as a supporting participant. Its generated turn uses the same structured representation with a non-blank `action` and no `internal`, `speech`, or `tone` fields. The World agent sees `features.description`, the root `memory` event list, ordered narration, and optional guidance, but not raw inputs, private structured fields, scene context, or summaries. World turns and replacements retain the same atomic item and usage behavior as other character turns.
+World is allowed only as a supporting participant, never as `user_character_id`. Its generated turn uses the same stored structured representation with a non-blank `action` and no `internal`, `speech`, or `tone` fields. The World agent sees `features.description`, the root `memory` event list, ordered narration, and optional guidance, but not raw inputs, private structured fields, scene context, or summaries. The narrator receives the normal scene context and World action, with instructions to attribute minor-actor actions/dialogue to those actors rather than to World. World turns and replacements retain the same atomic item and usage behavior as other character turns.
 
-World event-memory drafts use only `features.description`, root `memory`, and ordered narration, including when World was never triggered. Drafts are unsaved; finish requires a reviewed list for World like every other participant and appends non-duplicate events, including accepting an empty list.
+World event-memory drafts use only `features.description`, root `memory`, and ordered narration, including when World was never triggered. They exclude turn inputs, character-private fields, scene context, and scene summaries; they do not update the card. Finish requires a reviewed list for World like every other participant and appends non-duplicate events, including accepting an empty list. World event history is not provided to ordinary character agents or their memory drafts.
 
 ### Choice-driven history
 

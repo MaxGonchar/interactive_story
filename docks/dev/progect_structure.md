@@ -76,14 +76,14 @@ backend/app/
 
 - `api/routers/` defines routes for stories, scene play, character-driven play, choice-driven play, characters, and configured models. `api/dependencies.py` wires repositories, LLM clients, and services.
 - `services/` coordinates scene creation, querying, turns, replacement, editing, deletion, summary/memory drafting and finishing; choice-driven play; model registry access; and LLM usage recording.
-- `repositories/` translate between domain models and YAML-backed story data. Character-driven scene items use a dedicated repository; character definitions and their accumulated memories use `CharacterRepository`.
-- `llm/` builds prompts and invokes scene, character-agent, narrator, memory, summary, story, and choice model operations. Character-driven prompts are in `llm/templates/character_driven/`. `VeniceAIChatModel` adapts the Venice client to LangChain's chat-model interface.
+- `repositories/` translate between domain models and YAML-backed story data. Character-driven scene items use a dedicated repository; character definitions and their accumulated memories, including World event history, use `CharacterRepository`.
+- `llm/` builds prompts and invokes scene, character-agent, World-agent, narrator, memory, summary, story, and choice model operations. Character-driven prompts are in `llm/templates/character_driven/`. `VeniceAIChatModel` adapts the Venice client to LangChain's chat-model interface.
 - `models/` separates API schemas, domain objects, and storage schemas.
 - `utils/` provides YAML I/O, canonical data paths, and atomic file writes. `exceptions.py` defines application/domain errors; `main.py` maps them to HTTP responses.
 
 Scene play is coordinated by `ScenePlayService`; choice-driven progression is coordinated separately by `ChoiceDrivenPlayService`. In scene play, the user and assistant messages are saved together in one atomic messages-file write after a successful model response. LLM usage is recorded separately, so that usage record is not part of the same atomic write.
 
-Character-driven play is coordinated by separate services for creation, querying, turns, item actions, drafts, and finishing. A player turn calls the narrator; a character turn calls the character agent and then the narrator. A completed turn or replacement is written as one item only after its required model calls succeed. Finishing saves the reviewed summary and participant memory updates; drafts are returned without saving their content.
+Character-driven play is coordinated by separate services for creation, querying, turns, item actions, drafts, and finishing. A player turn calls the narrator; an ordinary character turn calls the character agent and then the narrator. World is an optional supporting participant, never the player. Its turn calls `WorldAgentClient` with only its description, root `memory` event list, ordered narration, and optional guidance, and accepts only a non-blank action. The normal narrator then receives the World action with the usual scene context and a specific instruction to attribute minor-actor actions and dialogue to those actors, not to World. World event-memory drafts use only its description, root event list, and ordered narration, including when it took no turn; they exclude inputs, private structured fields, scene context, and scene summary. Draft content is not persisted until reviewed updates are submitted to the existing finish operation. A completed turn or replacement is written as one item only after its required model calls succeed.
 
 ## Frontend
 
